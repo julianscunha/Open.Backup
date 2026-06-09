@@ -1,79 +1,83 @@
 
-# Sistema de Backup E2E para AWS S3 — MVP Web
+# Continuação da implementação
 
-App web responsivo (TanStack Start + Lovable Cloud) onde o usuário autentica, faz upload de arquivos pelo navegador, e os arquivos são criptografados no dispositivo antes de subir para um bucket S3 nosso (multi-tenant, isolado por prefixo de usuário). Cálculo de custos por região/classe/retenção, dashboard de uso, e UI específica por tipo (fotos / documentos / outros). Apps desktop/mobile com sincronismo em background ficam para fases futuras.
+A fundação já está pronta: tabelas (`profiles`, `files`, `backup_jobs`, `pricing`), Google + email auth ativados, AWS SDK instalado. Falta construir o app em cima disso.
 
-## Escopo desta fase (MVP web)
+## O que vou construir nesta etapa
 
-1. **Autenticação** — Email/senha + Google via Lovable Cloud. Tabela `profiles` com chave de criptografia derivada da senha do usuário (salt armazenado, chave nunca enviada ao servidor).
-2. **Onboarding de criptografia** — Na primeira autenticação, deriva chave mestra (PBKDF2/Argon2 no browser via WebCrypto) a partir da senha + salt. Avisa claramente que perder a senha = perder os dados.
-3. **Configurações de backup** — Seleção de:
-   - Região AWS (us-east-1, sa-east-1, eu-west-1, etc.)
-   - Classe de storage padrão (Standard) + política de lifecycle (mover para IA após N dias, Glacier após M dias)
-   - Tempo de retenção (dias/meses/anos) — usado tanto para lifecycle quanto para estimativa
-4. **Upload e sincronismo otimizado**
-   - UI de drag-and-drop / file picker (múltiplos arquivos e pastas via `webkitdirectory`)
-   - Para cada arquivo: hash SHA-256 do conteúdo original calculado no browser → consulta servidor se já existe (deduplicação) → se novo, criptografa (AES-GCM com chave derivada) → upload direto ao S3 via URL pré-assinada
-   - Registro em `files` (metadados: nome original criptografado, hash, tamanho, tipo MIME, pasta lógica, região, classe storage, data upload, ETag S3, versão)
-   - "Resync": compara hash local com `files` — só sobe o que mudou
-5. **Resolução de conflito (nuvem mais recente)**
-   - S3 versioning habilitado no bucket
-   - Ao re-sincronizar, compara `last_modified` do S3 com `updated_at` local. Se nuvem é mais recente, mostra diálogo: "Arquivo na nuvem é mais recente, baixar?" — prioriza a versão mais recente conforme solicitado
-6. **Estimativa de custos**
-   - Tabela de preços por região/classe armazenada em `pricing` (seed inicial; atualizável manualmente)
-   - Indexação prévia: ao selecionar arquivos para upload, soma volume e mostra estimativa antes de confirmar
-   - Cálculo: `volume_GB × preço_por_GB_mês × meses_de_retenção` + custos estimados de requests PUT/GET + transferência out
-   - Dashboard mostra: volume atual, custo mensal atual, custo projetado conforme retenção escolhida
-7. **Organização automática por tipo**
-   - Detecção por MIME/extensão → categorias: **Fotos** (galeria com thumbnails — thumbnail gerado e criptografado no browser antes do upload), **Vídeos** (player), **Documentos** (PDF/Office com viewer embutido), **Outros** (lista)
-   - Navegação lateral por categoria + por pasta original
-8. **Dashboard** — Volume total, breakdown por categoria/região/classe, custo atual, custo projetado por retenção, contagem de arquivos, últimas atividades
+### 1. Seed da tabela `pricing`
+Preços S3 (Standard, Standard-IA, Glacier IR, Glacier, Deep Archive) para regiões: us-east-1, us-west-2, sa-east-1 (São Paulo), eu-west-1, eu-central-1, ap-southeast-1. Valores reais de novembro/2025.
 
-## Stack e infraestrutura
+### 2. Helpers de criptografia client-side (`src/lib/crypto.ts`)
+- Deriva chave AES-GCM-256 a partir da senha do usuário + salt usando PBKDF2 (250k iter, WebCrypto)
+- Mantém a chave em memória (nunca persistida)
+- Funções: `deriveKey(password, saltB64)`, `encryptFile(file, key)` → `{ blob, ivB64 }`, `decryptBlob(blob, ivB64, key)`, `sha256(file)`, `encryptString` / `decryptString` (para nomes de arquivo)
+- Provider React (`EncryptionKeyProvider`) para guardar a chave durante a sessão; ao recarregar a página o usuário precisa redigitar a senha (modal "desbloquear")
 
-- **Frontend**: TanStack Start + React + Tailwind + shadcn/ui. WebCrypto API para criptografia client-side. `Suspense` + TanStack Query para data fetching.
-- **Backend**: Lovable Cloud (Supabase) para auth, banco e RLS. Server functions (`createServerFn`) para emitir URLs pré-assinadas S3 e consultar metadados S3.
-- **AWS**: 1 bucket por região configurada (criados sob demanda), com versioning, lifecycle rules e CORS. Credenciais AWS armazenadas como secrets do projeto (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`). Prefixo por usuário: `users/{user_id}/...`.
-- **SDK**: `@aws-sdk/client-s3` + `@aws-sdk/s3-request-presigner` em server functions.
+### 3. Server functions (TanStack Start, `src/lib/*.functions.ts`)
+- `getOrCreateBucket(region)` → cria bucket `{prefix}-{region}-{userId-shard}` com versioning + lifecycle (Standard → IA após N dias → Glacier) + CORS, e retorna o nome
+- `presignUpload({ region, key, contentType })` → URL pré-assinada PUT (15 min)
+- `presignDownload({ fileId })` → URL pré-assinada GET
+- `checkExistingHashes({ hashes })` → retorna quais já existem (dedup)
+- `registerFile({...metadados})` → grava em `files`, checa quota
+- `headObject({ fileId })` → consulta `last_modified` no S3 para detecção de conflito
+- `deleteFile({ fileId })`
+- Todas usam `requireSupabaseAuth`; bucket prefix vem de `process.env.AWS_BACKUP_BUCKET_PREFIX`
 
-## Schema do banco (Lovable Cloud)
+### 4. Estimativa de custos (`src/lib/cost.ts`)
+Função pura que recebe `{ bytes, region, storageClass, retentionDays }` e retorna `{ storageCost, requestCost, transferCost, totalEstimate, monthly }`. Reutilizada na tela de upload (preview) e dashboard (atual + projetado).
 
-- `profiles` — `id`, `email`, `display_name`, `encryption_salt`, `default_region`, `default_storage_class`, `retention_days`
-- `files` — `id`, `user_id`, `folder_path`, `original_name_encrypted`, `content_hash`, `size_bytes`, `mime_type`, `category` (photo/video/document/other), `region`, `storage_class`, `s3_key`, `s3_version_id`, `s3_etag`, `last_modified_cloud`, `created_at`, `updated_at`
-- `backup_jobs` — histórico de syncs (id, user_id, started_at, finished_at, files_uploaded, bytes_uploaded, status)
-- `pricing` — `region`, `storage_class`, `price_per_gb_month`, `price_put_per_1k`, `price_get_per_1k`, `price_transfer_out_per_gb`
-- RLS: usuário só vê suas próprias linhas em `files`/`backup_jobs`/`profiles`
+### 5. Rotas e UI (TanStack Start)
 
-## Fluxo de upload (resumo técnico)
-
-```text
-[browser] selecionar arquivos
-   → calcular SHA-256 de cada arquivo
-   → POST /api/check-existing (server fn) → retorna lista de hashes já existentes
-   → mostrar estimativa de custos (volume novo × preço × retenção)
-   → usuário confirma
-   → para cada novo arquivo:
-       criptografar (AES-GCM, IV aleatório por arquivo)
-       POST /api/presign-upload → URL pré-assinada para s3_key = users/{uid}/{hash}
-       PUT direto no S3
-       POST /api/register-file → insere em `files`
-   → atualizar dashboard
+```
+src/routes/
+├── __root.tsx               (atualizar: provider de cripto + onAuthStateChange)
+├── index.tsx                (landing → redireciona logado p/ dashboard, senão p/ /auth)
+├── auth.tsx                 (signin/signup email + Google; modal de senha de cripto)
+└── _authenticated/
+    ├── route.tsx            (gerenciado, já existe após config de auth)
+    ├── dashboard.tsx        (volume, custo atual, custo projetado, breakdown por categoria/região)
+    ├── upload.tsx           (drag-and-drop + webkitdirectory; preview de custos; barra de progresso; conflito nuvem-vs-local)
+    ├── files.tsx            (layout com sidebar de categorias; default = "Tudo")
+    ├── files.photos.tsx     (galeria de thumbnails)
+    ├── files.videos.tsx     (grid com player)
+    ├── files.documents.tsx  (lista com viewer PDF inline)
+    ├── files.other.tsx      (lista genérica c/ download)
+    └── settings.tsx         (região padrão, classe de storage, retenção em dias/meses/anos, exibição da quota)
 ```
 
-## Itens explicitamente fora desta fase
+### 6. Componentes compartilhados
+- `<AppShell>` com sidebar (Dashboard / Upload / Arquivos / Configurações), header com email e botão sair
+- `<QuotaBar>` exibe used/total e bloqueia upload acima da quota
+- `<UnlockEncryptionModal>` aparece quando a chave não está em memória
+- `<CostBreakdown>` reutilizável
 
-- App desktop (Electron/Tauri) e mobile nativo com sync em background — fase 2
-- Cobrança/billing dos usuários pelo uso da AWS — fase 2 (Stripe metered billing)
-- Compartilhamento entre usuários
-- Restore em lote / download de pastas inteiras como ZIP (apenas download por arquivo no MVP)
-- Edição online de documentos
+### 7. Wiring final
+- `src/start.ts`: adicionar `attachSupabaseAuth` ao `functionMiddleware`
+- `__root.tsx`: subscriber único de `onAuthStateChange` que invalida o router
 
-## Riscos a comunicar ao usuário
+## Fluxos cobertos
 
-- **Perda de senha = perda de dados** (criptografia E2E, sem recuperação possível) — exigir confirmação explícita no onboarding
-- **Custos AWS na nossa conta** — precisa de limites/alertas de uso por usuário antes de abrir publicamente, senão um usuário pode gerar conta alta. Sugiro adicionar uma **quota por usuário** (ex: 10 GB grátis no MVP) já nesta fase.
-- **Preços hardcoded em `pricing`** — desatualizam; precisam ser revisados periodicamente
+| Fluxo do usuário | Como funciona |
+|---|---|
+| Cadastro/login | Email/senha ou Google. Trigger cria `profiles` com salt. |
+| Primeiro upload | Modal pede senha → deriva chave → upload usa essa chave. |
+| Upload otimizado | SHA-256 local → check hashes existentes → preview de custo → confirma → criptografa → presign PUT → grava metadata. Arquivos duplicados são "deduplicados" silenciosamente. |
+| Conflito | Antes de re-uploadar um arquivo já existente com o mesmo nome, comparamos `HeadObject.LastModified` com `updated_at` local; se nuvem mais recente → modal "Manter versão da nuvem (recomendado) / Sobrescrever". |
+| Custos | Calculados ao indexar (antes do upload) e no dashboard usando preços + retenção. Mostra mensal e total no período. |
+| Organização por tipo | `category` derivada de MIME no momento do upload; cada categoria tem rota e viewer próprio. |
+| Quota | Default 10 GB por usuário, bloqueia upload acima disso (proteção contra custos descontrolados na sua conta AWS). |
 
-## Pergunta antes de implementar
+## Fora desta iteração (sigo em fases seguintes)
 
-Confirma a quota gratuita de 10 GB por usuário no MVP? Sem isso, qualquer pessoa autenticando pode gerar custos ilimitados na sua conta AWS.
+- App desktop/mobile com sincronismo em background (precisa Electron/Tauri)
+- Restore de pastas inteiras como ZIP
+- Compartilhamento entre usuários e billing por usuário
+- Geração de thumbnails de vídeo (no MVP só foto)
+
+## O que você ainda precisa fazer
+
+1. **Adicionar os secrets `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_BACKUP_BUCKET_PREFIX`** quando puder — o app não cria buckets nem faz upload sem eles. O resto da UI (auth, dashboard, navegação) funciona sem.
+2. Confirmar que o usuário IAM dessas credenciais tem permissão para: `s3:CreateBucket`, `s3:PutBucketVersioning`, `s3:PutBucketCORS`, `s3:PutLifecycleConfiguration`, `s3:PutObject`, `s3:GetObject`, `s3:HeadObject`, `s3:DeleteObject` no prefixo escolhido.
+
+Confirma que posso seguir com tudo isso?
