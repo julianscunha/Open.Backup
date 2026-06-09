@@ -1,0 +1,195 @@
+import { createServerFn } from "@tanstack/react-start";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+
+type FileCategory = "photo" | "video" | "document" | "audio" | "other";
+type StorageClass = "STANDARD" | "STANDARD_IA" | "GLACIER_IR" | "GLACIER" | "DEEP_ARCHIVE";
+
+export const getMyProfile = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { data, error } = await context.supabase
+      .from("profiles")
+      .select("*")
+      .eq("id", context.userId)
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    return data;
+  });
+
+export const updateProfileSettings = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(
+    (i: {
+      default_region?: string;
+      default_storage_class?: StorageClass;
+      retention_days?: number;
+      display_name?: string;
+    }) => i,
+  )
+  .handler(async ({ context, data }) => {
+    const { error } = await context.supabase
+      .from("profiles")
+      .update(data)
+      .eq("id", context.userId);
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
+export const getPricing = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { data, error } = await context.supabase.from("pricing").select("*");
+    if (error) throw new Error(error.message);
+    return data ?? [];
+  });
+
+export const listMyFiles = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { data, error } = await context.supabase
+      .from("files")
+      .select("*")
+      .order("created_at", { ascending: false });
+    if (error) throw new Error(error.message);
+    return data ?? [];
+  });
+
+export const checkExistingHashes = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: { hashes: string[] }) => i)
+  .handler(async ({ context, data }) => {
+    if (!data.hashes.length) return [];
+    const { data: rows, error } = await context.supabase
+      .from("files")
+      .select("content_hash")
+      .in("content_hash", data.hashes);
+    if (error) throw new Error(error.message);
+    return (rows ?? []).map((r) => r.content_hash);
+  });
+
+export const presignUploadFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(
+    (i: {
+      region: string;
+      storage_class: StorageClass;
+      content_hash: string;
+      content_type: string;
+      size_bytes: number;
+    }) => i,
+  )
+  .handler(async ({ context, data }) => {
+    const aws = await import("@/lib/aws.server");
+    // Quota check
+    const { data: profile } = await context.supabase
+      .from("profiles")
+      .select("used_bytes, quota_bytes")
+      .eq("id", context.userId)
+      .maybeSingle();
+    if (profile && profile.used_bytes + data.size_bytes > profile.quota_bytes) {
+      throw new Error("Cota excedida. Aumente a quota ou remova arquivos.");
+    }
+    const bucket = await aws.ensureBucket(data.region);
+    const key = `users/${context.userId}/${data.content_hash}`;
+    const url = await aws.presignPut({
+      region: data.region,
+      bucket,
+      key,
+      contentType: data.content_type,
+      storageClass: data.storage_class,
+    });
+    return { url, bucket, key };
+  });
+
+export const registerFile = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(
+    (i: {
+      folder_path: string;
+      original_name_encrypted: string;
+      original_name_hint: string;
+      content_hash: string;
+      size_bytes: number;
+      encrypted_size_bytes: number;
+      mime_type: string | null;
+      category: FileCategory;
+      region: string;
+      storage_class: StorageClass;
+      s3_bucket: string;
+      s3_key: string;
+      s3_etag: string | null;
+      s3_version_id: string | null;
+      iv: string;
+    }) => i,
+  )
+  .handler(async ({ context, data }) => {
+    const { data: row, error } = await context.supabase
+      .from("files")
+      .upsert(
+        { ...data, user_id: context.userId, last_modified_cloud: new Date().toISOString() },
+        { onConflict: "user_id,content_hash" },
+      )
+      .select()
+      .single();
+    if (error) throw new Error(error.message);
+    return row;
+  });
+
+export const presignDownload = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: { file_id: string }) => i)
+  .handler(async ({ context, data }) => {
+    const aws = await import("@/lib/aws.server");
+    const { data: row, error } = await context.supabase
+      .from("files")
+      .select("region,s3_bucket,s3_key,iv,mime_type,original_name_encrypted")
+      .eq("id", data.file_id)
+      .maybeSingle();
+    if (error || !row) throw new Error(error?.message ?? "Arquivo não encontrado");
+    const url = await aws.presignGet({ region: row.region, bucket: row.s3_bucket, key: row.s3_key });
+    return { url, iv: row.iv, mime_type: row.mime_type, original_name_encrypted: row.original_name_encrypted };
+  });
+
+export const headFile = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: { file_id: string }) => i)
+  .handler(async ({ context, data }) => {
+    const aws = await import("@/lib/aws.server");
+    const { data: row, error } = await context.supabase
+      .from("files")
+      .select("region,s3_bucket,s3_key,updated_at,last_modified_cloud")
+      .eq("id", data.file_id)
+      .maybeSingle();
+    if (error || !row) throw new Error(error?.message ?? "Arquivo não encontrado");
+    const head = await aws.headObject({ region: row.region, bucket: row.s3_bucket, key: row.s3_key });
+    return { ...head, local_updated_at: row.updated_at };
+  });
+
+export const deleteFile = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: { file_id: string }) => i)
+  .handler(async ({ context, data }) => {
+    const aws = await import("@/lib/aws.server");
+    const { data: row, error } = await context.supabase
+      .from("files")
+      .select("region,s3_bucket,s3_key,user_id")
+      .eq("id", data.file_id)
+      .maybeSingle();
+    if (error || !row) throw new Error(error?.message ?? "Arquivo não encontrado");
+    try {
+      await aws.deleteObject({ region: row.region, bucket: row.s3_bucket, key: row.s3_key });
+    } catch (e) {
+      console.error("S3 delete failed", e);
+    }
+    const { error: delErr } = await context.supabase.from("files").delete().eq("id", data.file_id);
+    if (delErr) throw new Error(delErr.message);
+    return { ok: true };
+  });
+
+export const awsConfigured = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async () => ({
+    configured: Boolean(
+      process.env.AWS_ACCESS_KEY_ID && process.env.AWS_SECRET_ACCESS_KEY && process.env.AWS_BACKUP_BUCKET_PREFIX,
+    ),
+  }));
