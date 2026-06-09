@@ -27,7 +27,7 @@ export async function deriveKey(password: string, saltB64: string): Promise<Cryp
     ["deriveKey"],
   );
   return crypto.subtle.deriveKey(
-    { name: "PBKDF2", salt, iterations: PBKDF2_ITER, hash: "SHA-256" },
+    { name: "PBKDF2", salt: salt as BufferSource, iterations: PBKDF2_ITER, hash: "SHA-256" },
     baseKey,
     { name: "AES-GCM", length: 256 },
     false,
@@ -37,19 +37,19 @@ export async function deriveKey(password: string, saltB64: string): Promise<Cryp
 
 export async function encryptBlob(data: ArrayBuffer, key: CryptoKey): Promise<{ blob: Blob; ivB64: string }> {
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, data);
+  const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv: iv as BufferSource }, key, data);
   return { blob: new Blob([ct]), ivB64: b64encode(iv) };
 }
 
 export async function decryptBlob(data: ArrayBuffer, ivB64: string, key: CryptoKey): Promise<ArrayBuffer> {
   const iv = b64decode(ivB64);
-  return crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, data);
+  return crypto.subtle.decrypt({ name: "AES-GCM", iv: iv as BufferSource }, key, data);
 }
 
 export async function encryptString(text: string, key: CryptoKey): Promise<string> {
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const ct = await crypto.subtle.encrypt(
-    { name: "AES-GCM", iv },
+    { name: "AES-GCM", iv: iv as BufferSource },
     key,
     new TextEncoder().encode(text),
   );
@@ -61,9 +61,9 @@ export async function decryptString(packed: string, key: CryptoKey): Promise<str
   const [ivB64, ctB64] = packed.split(":");
   if (!ivB64 || !ctB64) throw new Error("Malformed encrypted string");
   const pt = await crypto.subtle.decrypt(
-    { name: "AES-GCM", iv: b64decode(ivB64) },
+    { name: "AES-GCM", iv: b64decode(ivB64) as BufferSource },
     key,
-    b64decode(ctB64),
+    b64decode(ctB64) as BufferSource,
   );
   return new TextDecoder().decode(pt);
 }
