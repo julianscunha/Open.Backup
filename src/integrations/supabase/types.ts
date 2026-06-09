@@ -14,7 +14,195 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      backup_jobs: {
+        Row: {
+          bytes_uploaded: number
+          error_message: string | null
+          files_skipped: number
+          files_uploaded: number
+          finished_at: string | null
+          id: string
+          started_at: string
+          status: Database["public"]["Enums"]["backup_job_status"]
+          user_id: string
+        }
+        Insert: {
+          bytes_uploaded?: number
+          error_message?: string | null
+          files_skipped?: number
+          files_uploaded?: number
+          finished_at?: string | null
+          id?: string
+          started_at?: string
+          status?: Database["public"]["Enums"]["backup_job_status"]
+          user_id: string
+        }
+        Update: {
+          bytes_uploaded?: number
+          error_message?: string | null
+          files_skipped?: number
+          files_uploaded?: number
+          finished_at?: string | null
+          id?: string
+          started_at?: string
+          status?: Database["public"]["Enums"]["backup_job_status"]
+          user_id?: string
+        }
+        Relationships: []
+      }
+      files: {
+        Row: {
+          category: Database["public"]["Enums"]["file_category"]
+          content_hash: string
+          created_at: string
+          encrypted_size_bytes: number
+          folder_path: string
+          id: string
+          iv: string
+          last_modified_cloud: string | null
+          mime_type: string | null
+          original_name_encrypted: string
+          original_name_hint: string | null
+          region: string
+          s3_bucket: string
+          s3_etag: string | null
+          s3_key: string
+          s3_version_id: string | null
+          size_bytes: number
+          storage_class: Database["public"]["Enums"]["storage_class"]
+          thumbnail_s3_key: string | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          category?: Database["public"]["Enums"]["file_category"]
+          content_hash: string
+          created_at?: string
+          encrypted_size_bytes: number
+          folder_path?: string
+          id?: string
+          iv: string
+          last_modified_cloud?: string | null
+          mime_type?: string | null
+          original_name_encrypted: string
+          original_name_hint?: string | null
+          region: string
+          s3_bucket: string
+          s3_etag?: string | null
+          s3_key: string
+          s3_version_id?: string | null
+          size_bytes: number
+          storage_class?: Database["public"]["Enums"]["storage_class"]
+          thumbnail_s3_key?: string | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          category?: Database["public"]["Enums"]["file_category"]
+          content_hash?: string
+          created_at?: string
+          encrypted_size_bytes?: number
+          folder_path?: string
+          id?: string
+          iv?: string
+          last_modified_cloud?: string | null
+          mime_type?: string | null
+          original_name_encrypted?: string
+          original_name_hint?: string | null
+          region?: string
+          s3_bucket?: string
+          s3_etag?: string | null
+          s3_key?: string
+          s3_version_id?: string | null
+          size_bytes?: number
+          storage_class?: Database["public"]["Enums"]["storage_class"]
+          thumbnail_s3_key?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      pricing: {
+        Row: {
+          id: string
+          min_storage_days: number
+          price_get_per_1k: number
+          price_per_gb_month: number
+          price_put_per_1k: number
+          price_transfer_out_per_gb: number
+          region: string
+          region_label: string
+          storage_class: Database["public"]["Enums"]["storage_class"]
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          min_storage_days?: number
+          price_get_per_1k?: number
+          price_per_gb_month: number
+          price_put_per_1k?: number
+          price_transfer_out_per_gb?: number
+          region: string
+          region_label: string
+          storage_class: Database["public"]["Enums"]["storage_class"]
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          min_storage_days?: number
+          price_get_per_1k?: number
+          price_per_gb_month?: number
+          price_put_per_1k?: number
+          price_transfer_out_per_gb?: number
+          region?: string
+          region_label?: string
+          storage_class?: Database["public"]["Enums"]["storage_class"]
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      profiles: {
+        Row: {
+          created_at: string
+          default_region: string
+          default_storage_class: Database["public"]["Enums"]["storage_class"]
+          display_name: string | null
+          email: string | null
+          encryption_salt: string
+          id: string
+          quota_bytes: number
+          retention_days: number
+          updated_at: string
+          used_bytes: number
+        }
+        Insert: {
+          created_at?: string
+          default_region?: string
+          default_storage_class?: Database["public"]["Enums"]["storage_class"]
+          display_name?: string | null
+          email?: string | null
+          encryption_salt: string
+          id: string
+          quota_bytes?: number
+          retention_days?: number
+          updated_at?: string
+          used_bytes?: number
+        }
+        Update: {
+          created_at?: string
+          default_region?: string
+          default_storage_class?: Database["public"]["Enums"]["storage_class"]
+          display_name?: string | null
+          email?: string | null
+          encryption_salt?: string
+          id?: string
+          quota_bytes?: number
+          retention_days?: number
+          updated_at?: string
+          used_bytes?: number
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
@@ -23,7 +211,14 @@ export type Database = {
       [_ in never]: never
     }
     Enums: {
-      [_ in never]: never
+      backup_job_status: "running" | "completed" | "failed" | "cancelled"
+      file_category: "photo" | "video" | "document" | "audio" | "other"
+      storage_class:
+        | "STANDARD"
+        | "STANDARD_IA"
+        | "GLACIER_IR"
+        | "GLACIER"
+        | "DEEP_ARCHIVE"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -150,6 +345,16 @@ export type CompositeTypes<
 
 export const Constants = {
   public: {
-    Enums: {},
+    Enums: {
+      backup_job_status: ["running", "completed", "failed", "cancelled"],
+      file_category: ["photo", "video", "document", "audio", "other"],
+      storage_class: [
+        "STANDARD",
+        "STANDARD_IA",
+        "GLACIER_IR",
+        "GLACIER",
+        "DEEP_ARCHIVE",
+      ],
+    },
   },
 } as const
