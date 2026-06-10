@@ -75,15 +75,13 @@ export async function sha256Hex(data: ArrayBuffer): Promise<string> {
 
 // Compressão gzip via Web Streams (suportado em todos os browsers modernos).
 export async function gzipCompress(data: ArrayBuffer): Promise<ArrayBuffer> {
-  // @ts-expect-error - CompressionStream existe no browser
-  const cs = new CompressionStream("gzip");
+  const cs = new (globalThis as any).CompressionStream("gzip");
   const stream = new Blob([data]).stream().pipeThrough(cs);
   return await new Response(stream).arrayBuffer();
 }
 
 export async function gzipDecompress(data: ArrayBuffer): Promise<ArrayBuffer> {
-  // @ts-expect-error - DecompressionStream existe no browser
-  const ds = new DecompressionStream("gzip");
+  const ds = new (globalThis as any).DecompressionStream("gzip");
   const stream = new Blob([data]).stream().pipeThrough(ds);
   return await new Response(stream).arrayBuffer();
 }
