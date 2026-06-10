@@ -144,12 +144,12 @@ export const presignDownload = createServerFn({ method: "POST" })
     const aws = await import("@/lib/aws.server");
     const { data: row, error } = await context.supabase
       .from("files")
-      .select("region,s3_bucket,s3_key,iv,mime_type,original_name_encrypted")
+      .select("region,s3_bucket,s3_key,iv,mime_type,original_name_encrypted,compressed")
       .eq("id", data.file_id)
       .maybeSingle();
     if (error || !row) throw new Error(error?.message ?? "Arquivo não encontrado");
     const url = await aws.presignGet({ region: row.region, bucket: row.s3_bucket, key: row.s3_key });
-    return { url, iv: row.iv, mime_type: row.mime_type, original_name_encrypted: row.original_name_encrypted };
+    return { url, iv: row.iv, mime_type: row.mime_type, original_name_encrypted: row.original_name_encrypted, compressed: row.compressed };
   });
 
 export const headFile = createServerFn({ method: "POST" })

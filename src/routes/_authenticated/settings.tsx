@@ -8,6 +8,8 @@ import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Info } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Progress } from "@/components/ui/progress";
@@ -17,14 +19,6 @@ export const Route = createFileRoute("/_authenticated/settings")({
   head: () => ({ meta: [{ title: "Configurações — Cloud Backup" }] }),
   component: SettingsPage,
 });
-
-const STORAGE_CLASSES = [
-  { value: "STANDARD", label: "Standard — acesso imediato" },
-  { value: "STANDARD_IA", label: "Standard-IA — acesso pouco frequente" },
-  { value: "GLACIER_IR", label: "Glacier Instant Retrieval" },
-  { value: "GLACIER", label: "Glacier Flexible Retrieval" },
-  { value: "DEEP_ARCHIVE", label: "Deep Archive — mais barato" },
-] as const;
 
 function SettingsPage() {
   const fetchProfile = useServerFn(getMyProfile);
@@ -36,15 +30,16 @@ function SettingsPage() {
   const pricing = useQuery({ queryKey: ["pricing"], queryFn: () => fetchPricing() });
 
   const [region, setRegion] = useState("us-east-1");
-  const [storageClass, setStorageClass] = useState("STANDARD");
-  const [retentionDays, setRetentionDays] = useState(365);
+  const [retentionDays, setRetentionDays] = useState<number>(365);
+  const [initialRetention, setInitialRetention] = useState<number>(365);
   const [displayName, setDisplayName] = useState("");
 
   useEffect(() => {
     if (profile.data) {
       setRegion(profile.data.default_region);
-      setStorageClass(profile.data.default_storage_class);
-      setRetentionDays(profile.data.retention_days);
+      const r = profile.data.retention_days ?? 0;
+      setRetentionDays(r);
+      setInitialRetention(r);
       setDisplayName(profile.data.display_name ?? "");
     }
   }, [profile.data]);
@@ -58,12 +53,12 @@ function SettingsPage() {
       await updateFn({
         data: {
           default_region: region,
-          default_storage_class: storageClass as any,
           retention_days: Number(retentionDays),
           display_name: displayName,
         },
       });
       toast.success("Configurações salvas");
+      setInitialRetention(Number(retentionDays));
       qc.invalidateQueries({ queryKey: ["profile"] });
     } catch (e) {
       toast.error((e as Error).message);
@@ -73,6 +68,8 @@ function SettingsPage() {
   const used = profile.data?.used_bytes ?? 0;
   const quota = profile.data?.quota_bytes ?? 0;
   const pct = quota ? (used / quota) * 100 : 0;
+  const retentionChanged = Number(retentionDays) !== initialRetention;
+  const isPermanent = Number(retentionDays) === 0;
 
   return (
     <AppShell email={profile.data?.email}>
@@ -98,6 +95,10 @@ function SettingsPage() {
         <Card>
           <CardHeader>
             <CardTitle className="text-base">Padrões de backup</CardTitle>
+            <CardDescription>
+              A classe de armazenamento é escolhida automaticamente conforme o tipo do arquivo
+              e a retenção, otimizando custo sem você precisar pensar nisso.
+            </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="space-y-2">
@@ -118,28 +119,31 @@ function SettingsPage() {
               </Select>
             </div>
             <div className="space-y-2">
-              <Label>Classe de storage padrão</Label>
-              <Select value={storageClass} onValueChange={setStorageClass}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  {STORAGE_CLASSES.map((s) => (
-                    <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-2">
-              <Label>Retenção (dias)</Label>
+              <Label>Retenção (dias) — use 0 para indefinido</Label>
               <Input
                 type="number"
-                min={1}
+                min={0}
                 value={retentionDays}
                 onChange={(e) => setRetentionDays(Number(e.target.value))}
               />
               <p className="text-xs text-muted-foreground">
-                Usado para estimar custos. Algumas classes têm mínimo de cobrança maior.
+                {isPermanent
+                  ? "Retenção indefinida — arquivos permanecem até você removê-los manualmente."
+                  : "Após esse período os arquivos podem ser removidos automaticamente."}
               </p>
             </div>
+
+            {retentionChanged && (
+              <Alert>
+                <Info className="h-4 w-4" />
+                <AlertTitle>A nova retenção só vale para arquivos futuros</AlertTitle>
+                <AlertDescription>
+                  Arquivos já enviados mantêm a retenção definida no momento do upload.
+                  Para alterar, faça um novo upload ou remova manualmente.
+                </AlertDescription>
+              </Alert>
+            )}
+
             <Button onClick={handleSave}>Salvar</Button>
           </CardContent>
         </Card>
