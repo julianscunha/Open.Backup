@@ -73,6 +73,21 @@ export async function sha256Hex(data: ArrayBuffer): Promise<string> {
   return Array.from(new Uint8Array(hash)).map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+// Compressão gzip via Web Streams (suportado em todos os browsers modernos).
+export async function gzipCompress(data: ArrayBuffer): Promise<ArrayBuffer> {
+  // @ts-expect-error - CompressionStream existe no browser
+  const cs = new CompressionStream("gzip");
+  const stream = new Blob([data]).stream().pipeThrough(cs);
+  return await new Response(stream).arrayBuffer();
+}
+
+export async function gzipDecompress(data: ArrayBuffer): Promise<ArrayBuffer> {
+  // @ts-expect-error - DecompressionStream existe no browser
+  const ds = new DecompressionStream("gzip");
+  const stream = new Blob([data]).stream().pipeThrough(ds);
+  return await new Response(stream).arrayBuffer();
+}
+
 // Verifier: encrypt a known string with the derived key so that on next
 // unlock we can confirm the password matches without storing it.
 const VERIFIER_TEXT = "lovable-backup-verifier-v1";

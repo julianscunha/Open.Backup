@@ -8,7 +8,11 @@ import {
   DeleteObjectCommand,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
-import { PutObjectCommand, GetObjectCommand } from "@aws-sdk/client-s3";
+import {
+  PutObjectCommand,
+  GetObjectCommand,
+  PutBucketLifecycleConfigurationCommand,
+} from "@aws-sdk/client-s3";
 
 const SUPPORTED_REGIONS = [
   "us-east-1",
@@ -116,6 +120,27 @@ export async function ensureBucket(region: string): Promise<string> {
         },
       }),
     );
+    // Lifecycle: após 30 dias em STANDARD_IA, mover para GLACIER (mais barato p/ longo prazo).
+    // Aplicável a todos os objetos sob o prefixo "users/".
+    try {
+      await s3.send(
+        new PutBucketLifecycleConfigurationCommand({
+          Bucket: name,
+          LifecycleConfiguration: {
+            Rules: [
+              {
+                ID: "auto-tier-to-glacier-after-30d",
+                Status: "Enabled",
+                Filter: { Prefix: "users/" },
+                Transitions: [{ Days: 30, StorageClass: "GLACIER" }],
+              },
+            ],
+          },
+        }),
+      );
+    } catch (lcErr) {
+      console.warn("Lifecycle config falhou (segue sem auto-tiering):", lcErr);
+    }
   } catch (createErr: any) {
     const code = createErr?.name || createErr?.Code;
     if (code === "AccessDenied" || code === "AccessDeniedException") {
