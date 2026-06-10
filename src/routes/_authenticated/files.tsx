@@ -9,7 +9,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Download, Eye, Trash2, Lock, Image as ImageIcon, FileText, Music, Video, File as FileIcon } from "lucide-react";
-import { decryptBlob, decryptString } from "@/lib/crypto";
+import { decryptBlob, decryptString, gzipDecompress } from "@/lib/crypto";
 import { useEncryptionKey } from "@/components/EncryptionKeyProvider";
 import { UnlockEncryptionDialog } from "@/components/UnlockEncryptionDialog";
 import { formatBytes, formatDate } from "@/lib/format";
@@ -31,6 +31,7 @@ type Row = {
   original_name_hint: string | null;
   region: string;
   storage_class: string;
+  compressed?: boolean;
 };
 
 function FilesPage() {
@@ -78,7 +79,8 @@ function FilesPage() {
       const res = await fetch(url);
       if (!res.ok) throw new Error(`Falha ao baixar (${res.status})`);
       const enc = await res.arrayBuffer();
-      const plain = await decryptBlob(enc, iv, key);
+      let plain = await decryptBlob(enc, iv, key);
+      if (file.compressed) plain = await gzipDecompress(plain);
       const blob = new Blob([plain], { type: file.mime_type ?? "application/octet-stream" });
       const objUrl = URL.createObjectURL(blob);
       setViewer({ url: objUrl, mime: file.mime_type ?? "application/octet-stream", name: names[file.id] ?? "arquivo" });
@@ -94,7 +96,8 @@ function FilesPage() {
       const res = await fetch(url);
       if (!res.ok) throw new Error(`Falha ao baixar (${res.status})`);
       const enc = await res.arrayBuffer();
-      const plain = await decryptBlob(enc, iv, key);
+      let plain = await decryptBlob(enc, iv, key);
+      if (file.compressed) plain = await gzipDecompress(plain);
       const blob = new Blob([plain], { type: file.mime_type ?? "application/octet-stream" });
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);

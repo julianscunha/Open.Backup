@@ -15,9 +15,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { AlertTriangle, FolderUp, Upload as UploadIcon, CheckCircle2, FileWarning } from "lucide-react";
-import { encryptBlob, encryptString, sha256Hex } from "@/lib/crypto";
-import { categoryFromMime } from "@/lib/categories";
+import { AlertTriangle, FolderUp, Upload as UploadIcon, CheckCircle2, FileWarning, X } from "lucide-react";
+import { encryptBlob, encryptString, sha256Hex, gzipCompress } from "@/lib/crypto";
+import { categoryFromMime, isCompressible } from "@/lib/categories";
 import { estimateStorageCost, formatUSD, type PricingRow } from "@/lib/cost";
 import { formatBytes } from "@/lib/format";
 import { useEncryptionKey } from "@/components/EncryptionKeyProvider";
@@ -35,6 +35,8 @@ type Item = {
   status: "pending" | "hashing" | "duplicate" | "ready" | "uploading" | "done" | "error";
   progress: number;
   error?: string;
+  willCompress: boolean;
+  estimatedCompressedSize?: number; // for stats display (best-effort: same as original until measured)
 };
 
 function UploadPage() {
@@ -59,22 +61,34 @@ function UploadPage() {
   const fileRef = useRef<HTMLInputElement>(null);
 
   const totalBytes = items.reduce((s, i) => (i.status === "duplicate" ? s : s + i.file.size), 0);
+  const compressibleCount = items.filter((i) => i.status !== "duplicate" && i.willCompress).length;
+  const compressibleBytes = items
+    .filter((i) => i.status !== "duplicate" && i.willCompress)
+    .reduce((s, i) => s + i.file.size, 0);
+
+  // Server picks storage class implicitly. For cost estimate we use STANDARD_IA (default tier).
   const pricingRow = (pricing.data ?? []).find(
     (p: PricingRow) =>
-      p.region === profile.data?.default_region && p.storage_class === profile.data?.default_storage_class,
+      p.region === profile.data?.default_region && p.storage_class === "STANDARD_IA",
   ) as PricingRow | undefined;
+  const retention = profile.data?.retention_days ?? 0;
   const estimate = pricingRow
     ? estimateStorageCost({
         bytes: totalBytes,
         pricing: pricingRow,
-        retentionDays: profile.data?.retention_days ?? 30,
+        retentionDays: retention === 0 ? 365 : retention, // for estimation only
         putRequests: items.filter((i) => i.status !== "duplicate").length,
       })
     : null;
 
   async function addFiles(list: FileList | null) {
     if (!list || list.length === 0) return;
-    const fresh: Item[] = Array.from(list).map((f) => ({ file: f, status: "pending", progress: 0 }));
+    const fresh: Item[] = Array.from(list).map((f) => ({
+      file: f,
+      status: "pending",
+      progress: 0,
+      willCompress: isCompressible(f.type, f.name),
+    }));
     setItems((cur) => [...cur, ...fresh]);
     setAnalyzing(true);
     try {
@@ -100,6 +114,10 @@ function UploadPage() {
     }
   }
 
+  function removeItem(idx: number) {
+    setItems((cur) => cur.filter((_, i) => i !== idx));
+  }
+
   async function startUpload() {
     if (!key) {
       setUnlockOpen(true);
@@ -109,30 +127,47 @@ function UploadPage() {
     setUploading(true);
     try {
       const region = profile.data.default_region;
-      const storage_class = profile.data.default_storage_class;
       for (let idx = 0; idx < items.length; idx++) {
         const it = items[idx];
         if (it.status !== "ready") continue;
         try {
           setItems((cur) => cur.map((c, i) => (i === idx ? { ...c, status: "uploading", progress: 5 } : c)));
-          const plain = await it.file.arrayBuffer();
+          let plain = await it.file.arrayBuffer();
+          let compressed = false;
+          if (it.willCompress) {
+            try {
+              const z = await gzipCompress(plain);
+              if (z.byteLength < plain.byteLength * 0.95) {
+                plain = z;
+                compressed = true;
+              }
+            } catch {
+              // se falhar, segue sem compressão
+            }
+          }
           const { blob, ivB64 } = await encryptBlob(plain, key);
           const encryptedName = await encryptString(it.file.name, key);
+          const category = categoryFromMime(it.file.type, it.file.name);
           const presign = await presignFn({
             data: {
               region,
-              storage_class,
               content_hash: it.hash!,
-              content_type: it.file.type || "application/octet-stream",
+              content_type: "application/octet-stream",
               size_bytes: blob.size,
+              category,
             },
           });
-          setItems((cur) => cur.map((c, i) => (i === idx ? { ...c, progress: 30 } : c)));
-          // Upload via XHR for progress
+          setItems((cur) =>
+            cur.map((c, i) =>
+              i === idx
+                ? { ...c, progress: 30, estimatedCompressedSize: compressed ? plain.byteLength : c.file.size }
+                : c,
+            ),
+          );
           await new Promise<void>((resolve, reject) => {
             const xhr = new XMLHttpRequest();
             xhr.open("PUT", presign.url);
-            xhr.setRequestHeader("Content-Type", it.file.type || "application/octet-stream");
+            xhr.setRequestHeader("Content-Type", "application/octet-stream");
             xhr.upload.onprogress = (e) => {
               if (e.lengthComputable) {
                 const p = 30 + (e.loaded / e.total) * 60;
@@ -143,7 +178,6 @@ function UploadPage() {
             xhr.onerror = () => reject(new Error("Erro de rede"));
             xhr.send(blob);
           });
-          const etag = ""; // ETag header not always exposed via CORS; left empty
           await registerFn({
             data: {
               folder_path: "/",
@@ -153,14 +187,15 @@ function UploadPage() {
               size_bytes: it.file.size,
               encrypted_size_bytes: blob.size,
               mime_type: it.file.type || null,
-              category: categoryFromMime(it.file.type, it.file.name) as any,
+              category: category as any,
               region,
-              storage_class,
+              storage_class: presign.storage_class as any,
               s3_bucket: presign.bucket,
               s3_key: presign.key,
-              s3_etag: etag,
+              s3_etag: "",
               s3_version_id: null,
               iv: ivB64,
+              compressed,
             },
           });
           setItems((cur) => cur.map((c, i) => (i === idx ? { ...c, status: "done", progress: 100 } : c)));
@@ -187,7 +222,7 @@ function UploadPage() {
         <div>
           <h1 className="text-2xl font-semibold">Upload</h1>
           <p className="text-sm text-muted-foreground">
-            Os arquivos são criptografados no seu navegador antes do envio
+            Os arquivos são comprimidos (quando vale a pena) e criptografados no seu navegador antes do envio.
           </p>
         </div>
 
@@ -238,6 +273,9 @@ function UploadPage() {
               <CardTitle className="text-base">Pré-visualização e custo estimado</CardTitle>
               <CardDescription>
                 {readyCount} novo(s), {dupCount} duplicado(s) — {formatBytes(totalBytes)}
+                {compressibleCount > 0 && (
+                  <> · {compressibleCount} comprimível(eis) ({formatBytes(compressibleBytes)})</>
+                )}
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -250,26 +288,65 @@ function UploadPage() {
                 </div>
               )}
               <div className="space-y-2 max-h-80 overflow-y-auto">
-                {items.map((it, idx) => (
-                  <div key={idx} className="flex items-center gap-3 border rounded-md p-2 text-sm">
-                    <div className="flex-1 min-w-0">
-                      <p className="truncate font-medium">{it.file.name}</p>
-                      <p className="text-xs text-muted-foreground">{formatBytes(it.file.size)}</p>
-                      {it.status === "uploading" && <Progress value={it.progress} className="mt-1 h-1" />}
-                      {it.error && <p className="text-xs text-destructive mt-1">{it.error}</p>}
+                {items.map((it, idx) => {
+                  const saved =
+                    it.estimatedCompressedSize !== undefined && it.estimatedCompressedSize < it.file.size
+                      ? it.file.size - it.estimatedCompressedSize
+                      : 0;
+                  return (
+                    <div key={idx} className="flex items-center gap-3 border rounded-md p-2 text-sm">
+                      <div className="flex-1 min-w-0">
+                        <p className="truncate font-medium">{it.file.name}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {formatBytes(it.file.size)}
+                          {it.willCompress && it.status !== "duplicate" && (
+                            <> · será comprimido</>
+                          )}
+                          {saved > 0 && (
+                            <> · economizou {formatBytes(saved)} ({((saved / it.file.size) * 100).toFixed(0)}%)</>
+                          )}
+                        </p>
+                        {it.status === "uploading" && <Progress value={it.progress} className="mt-1 h-1" />}
+                        {it.error && <p className="text-xs text-destructive mt-1">{it.error}</p>}
+                      </div>
+                      <span className="text-xs">
+                        {it.status === "duplicate" && (
+                          <span className="flex items-center gap-1 text-muted-foreground">
+                            <FileWarning className="h-3 w-3" /> já existe
+                          </span>
+                        )}
+                        {it.status === "done" && (
+                          <span className="flex items-center gap-1 text-primary">
+                            <CheckCircle2 className="h-3 w-3" /> ok
+                          </span>
+                        )}
+                        {it.status === "ready" && <span className="text-muted-foreground">pronto</span>}
+                        {it.status === "uploading" && (
+                          <span className="text-primary">{it.progress.toFixed(0)}%</span>
+                        )}
+                        {it.status === "error" && <span className="text-destructive">erro</span>}
+                      </span>
+                      {(it.status === "ready" || it.status === "duplicate" || it.status === "error") &&
+                        !uploading && (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-7 w-7"
+                            onClick={() => removeItem(idx)}
+                            aria-label="Remover"
+                          >
+                            <X className="h-4 w-4" />
+                          </Button>
+                        )}
                     </div>
-                    <span className="text-xs">
-                      {it.status === "duplicate" && <span className="flex items-center gap-1 text-muted-foreground"><FileWarning className="h-3 w-3" /> já existe</span>}
-                      {it.status === "done" && <span className="flex items-center gap-1 text-primary"><CheckCircle2 className="h-3 w-3" /> ok</span>}
-                      {it.status === "ready" && <span className="text-muted-foreground">pronto</span>}
-                      {it.status === "uploading" && <span className="text-primary">{it.progress.toFixed(0)}%</span>}
-                      {it.status === "error" && <span className="text-destructive">erro</span>}
-                    </span>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
               <div className="flex gap-2">
-                <Button onClick={startUpload} disabled={uploading || analyzing || readyCount === 0 || (aws.data && !aws.data.configured)}>
+                <Button
+                  onClick={startUpload}
+                  disabled={uploading || analyzing || readyCount === 0 || (aws.data && !aws.data.configured)}
+                >
                   {uploading ? "Enviando..." : `Iniciar upload (${readyCount})`}
                 </Button>
               </div>

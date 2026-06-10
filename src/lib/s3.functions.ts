@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { pickStorageClass } from "@/lib/categories";
 
 type FileCategory = "photo" | "video" | "document" | "audio" | "other";
 type StorageClass = "STANDARD" | "STANDARD_IA" | "GLACIER_IR" | "GLACIER" | "DEEP_ARCHIVE";
@@ -21,7 +22,6 @@ export const updateProfileSettings = createServerFn({ method: "POST" })
   .inputValidator(
     (i: {
       default_region?: string;
-      default_storage_class?: StorageClass;
       retention_days?: number;
       display_name?: string;
     }) => i,
@@ -72,10 +72,10 @@ export const presignUploadFn = createServerFn({ method: "POST" })
   .inputValidator(
     (i: {
       region: string;
-      storage_class: StorageClass;
       content_hash: string;
       content_type: string;
       size_bytes: number;
+      category?: FileCategory;
     }) => i,
   )
   .handler(async ({ context, data }) => {
@@ -83,12 +83,13 @@ export const presignUploadFn = createServerFn({ method: "POST" })
     // Quota check
     const { data: profile } = await context.supabase
       .from("profiles")
-      .select("used_bytes, quota_bytes")
+      .select("used_bytes, quota_bytes, retention_days")
       .eq("id", context.userId)
       .maybeSingle();
     if (profile && profile.used_bytes + data.size_bytes > profile.quota_bytes) {
       throw new Error("Cota excedida. Aumente a quota ou remova arquivos.");
     }
+    const storageClass = pickStorageClass(profile?.retention_days ?? 0, data.category);
     const bucket = await aws.ensureBucket(data.region);
     const key = `users/${context.userId}/${data.content_hash}`;
     const url = await aws.presignPut({
@@ -96,9 +97,9 @@ export const presignUploadFn = createServerFn({ method: "POST" })
       bucket,
       key,
       contentType: data.content_type,
-      storageClass: data.storage_class,
+      storageClass,
     });
-    return { url, bucket, key };
+    return { url, bucket, key, storage_class: storageClass };
   });
 
 export const registerFile = createServerFn({ method: "POST" })
@@ -120,6 +121,7 @@ export const registerFile = createServerFn({ method: "POST" })
       s3_etag: string | null;
       s3_version_id: string | null;
       iv: string;
+      compressed: boolean;
     }) => i,
   )
   .handler(async ({ context, data }) => {
@@ -142,12 +144,12 @@ export const presignDownload = createServerFn({ method: "POST" })
     const aws = await import("@/lib/aws.server");
     const { data: row, error } = await context.supabase
       .from("files")
-      .select("region,s3_bucket,s3_key,iv,mime_type,original_name_encrypted")
+      .select("region,s3_bucket,s3_key,iv,mime_type,original_name_encrypted,compressed")
       .eq("id", data.file_id)
       .maybeSingle();
     if (error || !row) throw new Error(error?.message ?? "Arquivo não encontrado");
     const url = await aws.presignGet({ region: row.region, bucket: row.s3_bucket, key: row.s3_key });
-    return { url, iv: row.iv, mime_type: row.mime_type, original_name_encrypted: row.original_name_encrypted };
+    return { url, iv: row.iv, mime_type: row.mime_type, original_name_encrypted: row.original_name_encrypted, compressed: row.compressed };
   });
 
 export const headFile = createServerFn({ method: "POST" })

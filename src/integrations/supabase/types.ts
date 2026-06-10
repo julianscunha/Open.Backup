@@ -53,6 +53,7 @@ export type Database = {
       files: {
         Row: {
           category: Database["public"]["Enums"]["file_category"]
+          compressed: boolean
           content_hash: string
           created_at: string
           encrypted_size_bytes: number
@@ -76,6 +77,7 @@ export type Database = {
         }
         Insert: {
           category?: Database["public"]["Enums"]["file_category"]
+          compressed?: boolean
           content_hash: string
           created_at?: string
           encrypted_size_bytes: number
@@ -99,6 +101,7 @@ export type Database = {
         }
         Update: {
           category?: Database["public"]["Enums"]["file_category"]
+          compressed?: boolean
           content_hash?: string
           created_at?: string
           encrypted_size_bytes?: number
@@ -171,7 +174,7 @@ export type Database = {
           encryption_salt: string
           id: string
           quota_bytes: number
-          retention_days: number
+          retention_days: number | null
           updated_at: string
           used_bytes: number
         }
@@ -184,7 +187,7 @@ export type Database = {
           encryption_salt: string
           id: string
           quota_bytes?: number
-          retention_days?: number
+          retention_days?: number | null
           updated_at?: string
           used_bytes?: number
         }
@@ -197,7 +200,7 @@ export type Database = {
           encryption_salt?: string
           id?: string
           quota_bytes?: number
-          retention_days?: number
+          retention_days?: number | null
           updated_at?: string
           used_bytes?: number
         }

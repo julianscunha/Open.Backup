@@ -28,3 +28,41 @@ export const CATEGORY_LABEL: Record<Category, string> = {
   audio: "Áudio",
   other: "Outros",
 };
+
+// Heurística: tipos já comprimidos pela própria natureza (mídia/arquivos compactados)
+// não devem ser comprimidos novamente — só desperdiça CPU.
+const ALREADY_COMPRESSED_MIME_PREFIX = ["image/", "video/", "audio/"];
+const ALREADY_COMPRESSED_MIME = new Set([
+  "application/zip",
+  "application/x-7z-compressed",
+  "application/x-rar-compressed",
+  "application/gzip",
+  "application/x-bzip2",
+  "application/x-xz",
+  "application/pdf",
+]);
+const ALREADY_COMPRESSED_EXT = new Set([
+  "zip","7z","rar","gz","bz2","xz","tgz","tbz","pdf",
+  "jpg","jpeg","png","gif","webp","heic","avif","mp3","mp4","mov","mkv","webm","m4a","aac","ogg","flac",
+]);
+
+export function isCompressible(mime: string | null | undefined, name?: string): boolean {
+  const m = (mime ?? "").toLowerCase();
+  if (m && ALREADY_COMPRESSED_MIME_PREFIX.some((p) => m.startsWith(p))) return false;
+  if (m && ALREADY_COMPRESSED_MIME.has(m)) return false;
+  const ext = (name ?? "").split(".").pop()?.toLowerCase() ?? "";
+  if (ext && ALREADY_COMPRESSED_EXT.has(ext)) return false;
+  return true;
+}
+
+export type StorageClass = "STANDARD" | "STANDARD_IA" | "GLACIER_IR" | "GLACIER" | "DEEP_ARCHIVE";
+
+/**
+ * Escolha automática da classe inicial de storage. Independente da retenção,
+ * tudo entra em STANDARD_IA — o ciclo de vida do bucket (configurado em ensureBucket)
+ * move automaticamente para GLACIER após 30 dias quando a retenção é > 30 dias ou indefinida.
+ * Isso é implícito para o usuário; ele só escolhe o período de retenção.
+ */
+export function pickStorageClass(_retentionDays: number, _category?: Category): StorageClass {
+  return "STANDARD_IA";
+}
