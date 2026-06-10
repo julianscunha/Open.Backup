@@ -48,12 +48,18 @@ export function getS3(region: string): S3Client {
 }
 
 export function bucketName(region: string): string {
-  const prefix = requireEnv("AWS_BACKUP_BUCKET_PREFIX")
+  // Allow a fully-qualified bucket name via AWS_BACKUP_BUCKET (single bucket, any region)
+  const explicit = process.env.AWS_BACKUP_BUCKET;
+  if (explicit) return explicit.toLowerCase();
+
+  const raw = requireEnv("AWS_BACKUP_BUCKET_PREFIX")
     .toLowerCase()
     .replace(/[^a-z0-9-]/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 30);
-  return `${prefix}-${region}`;
+    .replace(/^-+|-+$/g, "");
+  // If the prefix already ends with the region, use it as-is. Otherwise append.
+  const name = raw.endsWith(`-${region}`) || raw === region ? raw : `${raw}-${region}`;
+  // S3 bucket names: 3-63 chars
+  return name.slice(0, 63);
 }
 
 const ensured = new Set<string>();
@@ -63,9 +69,24 @@ export async function ensureBucket(region: string): Promise<string> {
   const name = bucketName(region);
   if (ensured.has(name)) return name;
   const s3 = getS3(region);
+  // 1) Try HEAD. If it succeeds, the bucket exists and we have access.
   try {
     await s3.send(new HeadBucketCommand({ Bucket: name }));
-  } catch {
+    ensured.add(name);
+    return name;
+  } catch (headErr: any) {
+    const status = headErr?.$metadata?.httpStatusCode;
+    // 403 = exists but no access; 301 = wrong region. Both are not recoverable by CreateBucket.
+    if (status === 403 || status === 301) {
+      throw new Error(
+        `Bucket "${name}" exists but is not accessible to this IAM user (HTTP ${status}). ` +
+          `Grant s3:ListBucket / s3:GetObject / s3:PutObject on arn:aws:s3:::${name} or set AWS_BACKUP_BUCKET to a bucket you own.`,
+      );
+    }
+    // 404 / NoSuchBucket → try to create.
+  }
+  // 2) Create + configure. If IAM lacks CreateBucket, surface an actionable error.
+  try {
     await s3.send(
       new CreateBucketCommand({
         Bucket: name,
@@ -95,6 +116,16 @@ export async function ensureBucket(region: string): Promise<string> {
         },
       }),
     );
+  } catch (createErr: any) {
+    const code = createErr?.name || createErr?.Code;
+    if (code === "AccessDenied" || code === "AccessDeniedException") {
+      throw new Error(
+        `IAM user is not allowed to s3:CreateBucket "${name}". ` +
+          `Either (a) pre-create the bucket in the AWS Console and set AWS_BACKUP_BUCKET="${name}", ` +
+          `or (b) grant s3:CreateBucket, s3:PutBucketVersioning, s3:PutBucketCORS on arn:aws:s3:::${name}.`,
+      );
+    }
+    throw createErr;
   }
   ensured.add(name);
   return name;
