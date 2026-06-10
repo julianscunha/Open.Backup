@@ -1,83 +1,37 @@
+## Problema
 
-# Continuação da implementação
+O signup está falhando com erro 500: `Database error saving new user`.
 
-A fundação já está pronta: tabelas (`profiles`, `files`, `backup_jobs`, `pricing`), Google + email auth ativados, AWS SDK instalado. Falta construir o app em cima disso.
-
-## O que vou construir nesta etapa
-
-### 1. Seed da tabela `pricing`
-Preços S3 (Standard, Standard-IA, Glacier IR, Glacier, Deep Archive) para regiões: us-east-1, us-west-2, sa-east-1 (São Paulo), eu-west-1, eu-central-1, ap-southeast-1. Valores reais de novembro/2025.
-
-### 2. Helpers de criptografia client-side (`src/lib/crypto.ts`)
-- Deriva chave AES-GCM-256 a partir da senha do usuário + salt usando PBKDF2 (250k iter, WebCrypto)
-- Mantém a chave em memória (nunca persistida)
-- Funções: `deriveKey(password, saltB64)`, `encryptFile(file, key)` → `{ blob, ivB64 }`, `decryptBlob(blob, ivB64, key)`, `sha256(file)`, `encryptString` / `decryptString` (para nomes de arquivo)
-- Provider React (`EncryptionKeyProvider`) para guardar a chave durante a sessão; ao recarregar a página o usuário precisa redigitar a senha (modal "desbloquear")
-
-### 3. Server functions (TanStack Start, `src/lib/*.functions.ts`)
-- `getOrCreateBucket(region)` → cria bucket `{prefix}-{region}-{userId-shard}` com versioning + lifecycle (Standard → IA após N dias → Glacier) + CORS, e retorna o nome
-- `presignUpload({ region, key, contentType })` → URL pré-assinada PUT (15 min)
-- `presignDownload({ fileId })` → URL pré-assinada GET
-- `checkExistingHashes({ hashes })` → retorna quais já existem (dedup)
-- `registerFile({...metadados})` → grava em `files`, checa quota
-- `headObject({ fileId })` → consulta `last_modified` no S3 para detecção de conflito
-- `deleteFile({ fileId })`
-- Todas usam `requireSupabaseAuth`; bucket prefix vem de `process.env.AWS_BACKUP_BUCKET_PREFIX`
-
-### 4. Estimativa de custos (`src/lib/cost.ts`)
-Função pura que recebe `{ bytes, region, storageClass, retentionDays }` e retorna `{ storageCost, requestCost, transferCost, totalEstimate, monthly }`. Reutilizada na tela de upload (preview) e dashboard (atual + projetado).
-
-### 5. Rotas e UI (TanStack Start)
-
+Causa raiz (visível nos logs de auth):
 ```
-src/routes/
-├── __root.tsx               (atualizar: provider de cripto + onAuthStateChange)
-├── index.tsx                (landing → redireciona logado p/ dashboard, senão p/ /auth)
-├── auth.tsx                 (signin/signup email + Google; modal de senha de cripto)
-└── _authenticated/
-    ├── route.tsx            (gerenciado, já existe após config de auth)
-    ├── dashboard.tsx        (volume, custo atual, custo projetado, breakdown por categoria/região)
-    ├── upload.tsx           (drag-and-drop + webkitdirectory; preview de custos; barra de progresso; conflito nuvem-vs-local)
-    ├── files.tsx            (layout com sidebar de categorias; default = "Tudo")
-    ├── files.photos.tsx     (galeria de thumbnails)
-    ├── files.videos.tsx     (grid com player)
-    ├── files.documents.tsx  (lista com viewer PDF inline)
-    ├── files.other.tsx      (lista genérica c/ download)
-    └── settings.tsx         (região padrão, classe de storage, retenção em dias/meses/anos, exibição da quota)
+ERROR: function gen_random_bytes(integer) does not exist (SQLSTATE 42883)
 ```
 
-### 6. Componentes compartilhados
-- `<AppShell>` com sidebar (Dashboard / Upload / Arquivos / Configurações), header com email e botão sair
-- `<QuotaBar>` exibe used/total e bloqueia upload acima da quota
-- `<UnlockEncryptionModal>` aparece quando a chave não está em memória
-- `<CostBreakdown>` reutilizável
+O trigger `handle_new_user` chama `gen_random_bytes(16)` para gerar o `encryption_salt` do perfil, mas a extensão **pgcrypto** não está habilitada no schema correto. Como o trigger roda dentro da transação de signup do GoTrue, qualquer erro aqui aborta toda a criação do usuário em `auth.users`.
 
-### 7. Wiring final
-- `src/start.ts`: adicionar `attachSupabaseAuth` ao `functionMiddleware`
-- `__root.tsx`: subscriber único de `onAuthStateChange` que invalida o router
+## Correção
 
-## Fluxos cobertos
+Criar uma migration que:
 
-| Fluxo do usuário | Como funciona |
-|---|---|
-| Cadastro/login | Email/senha ou Google. Trigger cria `profiles` com salt. |
-| Primeiro upload | Modal pede senha → deriva chave → upload usa essa chave. |
-| Upload otimizado | SHA-256 local → check hashes existentes → preview de custo → confirma → criptografa → presign PUT → grava metadata. Arquivos duplicados são "deduplicados" silenciosamente. |
-| Conflito | Antes de re-uploadar um arquivo já existente com o mesmo nome, comparamos `HeadObject.LastModified` com `updated_at` local; se nuvem mais recente → modal "Manter versão da nuvem (recomendado) / Sobrescrever". |
-| Custos | Calculados ao indexar (antes do upload) e no dashboard usando preços + retenção. Mostra mensal e total no período. |
-| Organização por tipo | `category` derivada de MIME no momento do upload; cada categoria tem rota e viewer próprio. |
-| Quota | Default 10 GB por usuário, bloqueia upload acima disso (proteção contra custos descontrolados na sua conta AWS). |
+1. Habilita `pgcrypto` no schema `extensions` (padrão Supabase):
+   ```sql
+   CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA extensions;
+   ```
+2. Recria `public.handle_new_user` usando uma fonte de aleatoriedade que não dependa de pgcrypto, garantindo robustez mesmo se o `search_path` mudar. Opções:
+   - `encode(extensions.gen_random_bytes(16), 'base64')` (qualificando o schema), **ou**
+   - `replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', '')` (não precisa de pgcrypto; `gen_random_uuid` já é nativo no Postgres 13+).
 
-## Fora desta iteração (sigo em fases seguintes)
+Vou usar a primeira opção (pgcrypto qualificado), que é o padrão e mais previsível.
 
-- App desktop/mobile com sincronismo em background (precisa Electron/Tauri)
-- Restore de pastas inteiras como ZIP
-- Compartilhamento entre usuários e billing por usuário
-- Geração de thumbnails de vídeo (no MVP só foto)
+3. Verificar que o policy `INSERT` em `profiles` permite o trigger inserir. Como o trigger é `SECURITY DEFINER` e roda como owner, RLS é ignorado — não precisa mudança aqui.
 
-## O que você ainda precisa fazer
+## Validação
 
-1. **Adicionar os secrets `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_BACKUP_BUCKET_PREFIX`** quando puder — o app não cria buckets nem faz upload sem eles. O resto da UI (auth, dashboard, navegação) funciona sem.
-2. Confirmar que o usuário IAM dessas credenciais tem permissão para: `s3:CreateBucket`, `s3:PutBucketVersioning`, `s3:PutBucketCORS`, `s3:PutLifecycleConfiguration`, `s3:PutObject`, `s3:GetObject`, `s3:HeadObject`, `s3:DeleteObject` no prefixo escolhido.
+Após aplicar a migration:
+1. Tentar signup novamente pela tela `/auth`.
+2. Confirmar que aparece em `auth.users` e em `public.profiles` com `encryption_salt` preenchido.
+3. Conferir os auth logs — não deve haver mais o erro de `gen_random_bytes`.
 
-Confirma que posso seguir com tudo isso?
+## Fora de escopo
+
+Nenhuma alteração de UI ou de lógica de aplicação; é exclusivamente um fix de banco.
