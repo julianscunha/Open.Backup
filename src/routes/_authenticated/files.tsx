@@ -7,6 +7,7 @@ import { AppShell } from "@/components/AppShell";
 import { Card, CardContent } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Download, Eye, Trash2, Lock, Image as ImageIcon, FileText, Music, Video, File as FileIcon } from "lucide-react";
 import { decryptBlob, decryptString, gzipDecompress } from "@/lib/crypto";
@@ -49,6 +50,8 @@ function FilesPage() {
   const [names, setNames] = useState<Record<string, string>>({});
   const [viewer, setViewer] = useState<{ url: string; mime: string; name: string } | null>(null);
   const [tab, setTab] = useState<Category | "all">("all");
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [batchBusy, setBatchBusy] = useState(false);
 
   useEffect(() => {
     if (!key || !files.data) return;
@@ -71,6 +74,83 @@ function FilesPage() {
   }, [key, files.data]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const filtered = (files.data as Row[] | undefined)?.filter((f) => tab === "all" || f.category === tab) ?? [];
+  const allSelected = filtered.length > 0 && filtered.every((f) => selected.has(f.id));
+  const someSelected = selected.size > 0;
+
+  function toggleOne(id: string) {
+    setSelected((s) => {
+      const next = new Set(s);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function toggleAll() {
+    if (allSelected) setSelected(new Set());
+    else setSelected(new Set(filtered.map((f) => f.id)));
+  }
+
+  async function downloadOne(file: Row): Promise<void> {
+    if (!key) throw new Error("Desbloqueie a criptografia.");
+    const { url, iv } = await presignFn({ data: { file_id: file.id } });
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`Falha ao baixar (${res.status})`);
+    const enc = await res.arrayBuffer();
+    let plain = await decryptBlob(enc, iv, key);
+    if (file.compressed) plain = await gzipDecompress(plain);
+    const blob = new Blob([plain], { type: file.mime_type ?? "application/octet-stream" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = names[file.id] ?? `arquivo.${file.original_name_hint ?? "bin"}`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+
+  async function handleBatchDownload() {
+    if (!key) return setUnlockOpen(true);
+    const items = filtered.filter((f) => selected.has(f.id));
+    if (!items.length) return;
+    setBatchBusy(true);
+    let ok = 0, fail = 0;
+    for (const f of items) {
+      try {
+        await downloadOne(f);
+        ok++;
+      } catch (e) {
+        fail++;
+        console.error(e);
+      }
+    }
+    setBatchBusy(false);
+    if (fail) toast.error(`${ok} baixados, ${fail} falharam`);
+    else toast.success(`${ok} arquivo(s) baixado(s)`);
+  }
+
+  async function handleBatchDelete() {
+    const items = filtered.filter((f) => selected.has(f.id));
+    if (!items.length) return;
+    if (!confirm(`Excluir ${items.length} arquivo(s) da nuvem? Esta ação não pode ser desfeita.`)) return;
+    setBatchBusy(true);
+    let ok = 0, fail = 0;
+    for (const f of items) {
+      try {
+        await deleteFn({ data: { file_id: f.id } });
+        ok++;
+      } catch (e) {
+        fail++;
+        console.error(e);
+      }
+    }
+    setBatchBusy(false);
+    setSelected(new Set());
+    qc.invalidateQueries({ queryKey: ["files"] });
+    qc.invalidateQueries({ queryKey: ["profile"] });
+    if (fail) toast.error(`${ok} excluídos, ${fail} falharam`);
+    else toast.success(`${ok} arquivo(s) excluído(s)`);
+  }
 
   async function handleView(file: Row) {
     if (!key) return setUnlockOpen(true);
@@ -147,10 +227,31 @@ function FilesPage() {
             {filtered.length === 0 ? (
               <Card><CardContent className="py-10 text-center text-sm text-muted-foreground">Nenhum arquivo nesta categoria.</CardContent></Card>
             ) : (
-              <div className="grid gap-2">
+              <div className="space-y-2">
+                <div className="flex items-center gap-3 px-2 py-1">
+                  <Checkbox checked={allSelected} onCheckedChange={toggleAll} aria-label="Selecionar todos" />
+                  <span className="text-sm text-muted-foreground">
+                    {someSelected ? `${selected.size} selecionado(s)` : "Selecionar todos"}
+                  </span>
+                  {someSelected && (
+                    <div className="ml-auto flex gap-2">
+                      <Button size="sm" variant="outline" onClick={handleBatchDownload} disabled={batchBusy}>
+                        <Download className="h-4 w-4 mr-1" /> Baixar
+                      </Button>
+                      <Button size="sm" variant="outline" onClick={handleBatchDelete} disabled={batchBusy}>
+                        <Trash2 className="h-4 w-4 mr-1 text-destructive" /> Excluir
+                      </Button>
+                    </div>
+                  )}
+                </div>
                 {filtered.map((f) => (
                   <Card key={f.id}>
                     <CardContent className="flex items-center gap-3 py-3">
+                      <Checkbox
+                        checked={selected.has(f.id)}
+                        onCheckedChange={() => toggleOne(f.id)}
+                        aria-label="Selecionar arquivo"
+                      />
                       <CategoryIcon category={f.category} />
                       <div className="flex-1 min-w-0">
                         <p className="truncate font-medium">
