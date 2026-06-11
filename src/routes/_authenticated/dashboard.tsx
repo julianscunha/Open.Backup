@@ -59,6 +59,25 @@ function Dashboard() {
 
   const projectedAnnual = monthlyTotal * 12;
 
+  const retentionDays = profile.data?.retention_days ?? 0;
+  let nextExpiryDays: number | null = null;
+  if (retentionDays > 0) {
+    const now = Date.now();
+    for (const f of files.data ?? []) {
+      const expiresAt = new Date(f.created_at).getTime() + retentionDays * 86400000;
+      const days = Math.ceil((expiresAt - now) / 86400000);
+      if (nextExpiryDays === null || days < nextExpiryDays) nextExpiryDays = days;
+    }
+  }
+  const expiryLabel =
+    retentionDays === 0
+      ? "Sem expiração"
+      : nextExpiryDays === null
+        ? "Nenhum arquivo"
+        : nextExpiryDays <= 0
+          ? "Expira hoje"
+          : `Expirando em ${nextExpiryDays} dia${nextExpiryDays === 1 ? "" : "s"}`;
+
   return (
     <AppShell email={profile.data?.email}>
       <div className="mx-auto max-w-6xl space-y-6">
@@ -110,9 +129,7 @@ function Dashboard() {
               <CardTitle className="text-2xl">{files.data?.length ?? 0}</CardTitle>
             </CardHeader>
             <CardContent>
-              <p className="text-xs text-muted-foreground">
-                Retenção: {profile.data?.retention_days ?? 0} dias
-              </p>
+              <p className="text-xs text-muted-foreground">{expiryLabel}</p>
             </CardContent>
           </Card>
         </div>
