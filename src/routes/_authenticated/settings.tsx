@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { getMyProfile, updateProfileSettings, getPricing } from "@/lib/s3.functions";
+import { getMyProfile, updateProfileSettings, getPricing, setEncryptionVerifier, changeEncryptionVerifier } from "@/lib/s3.functions";
 import { AppShell } from "@/components/AppShell";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
@@ -9,11 +9,13 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Info } from "lucide-react";
+import { Info, Lock } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Progress } from "@/components/ui/progress";
 import { formatBytes } from "@/lib/format";
+import { deriveKey, makeVerifier, checkVerifier } from "@/lib/crypto";
+import { useEncryptionKey } from "@/components/EncryptionKeyProvider";
 
 export const Route = createFileRoute("/_authenticated/settings")({
   head: () => ({ meta: [{ title: "Configurações — Cloud Backup" }] }),
@@ -24,6 +26,9 @@ function SettingsPage() {
   const fetchProfile = useServerFn(getMyProfile);
   const updateFn = useServerFn(updateProfileSettings);
   const fetchPricing = useServerFn(getPricing);
+  const setVerifierFn = useServerFn(setEncryptionVerifier);
+  const changeVerifierFn = useServerFn(changeEncryptionVerifier);
+  const { unlock } = useEncryptionKey();
   const qc = useQueryClient();
 
   const profile = useQuery({ queryKey: ["profile"], queryFn: () => fetchProfile() });
@@ -70,6 +75,46 @@ function SettingsPage() {
   const pct = quota ? (used / quota) * 100 : 0;
   const retentionChanged = Number(retentionDays) !== initialRetention;
   const isPermanent = Number(retentionDays) === 0;
+
+  const verifier = (profile.data as { encryption_verifier?: string | null } | undefined)?.encryption_verifier ?? null;
+  const saltB64 = profile.data?.encryption_salt ?? "";
+  const hasPassword = Boolean(verifier);
+  const [currentPw, setCurrentPw] = useState("");
+  const [newPw, setNewPw] = useState("");
+  const [confirmPw, setConfirmPw] = useState("");
+  const [pwBusy, setPwBusy] = useState(false);
+
+  async function handlePasswordSave() {
+    setPwBusy(true);
+    try {
+      if (newPw.length < 8) throw new Error("Use ao menos 8 caracteres.");
+      if (newPw !== confirmPw) throw new Error("As senhas não coincidem.");
+      if (hasPassword) {
+        const curKey = await deriveKey(currentPw, saltB64);
+        const ok = await checkVerifier(verifier!, curKey);
+        if (!ok) throw new Error("Senha atual incorreta.");
+        const newKey = await deriveKey(newPw, saltB64);
+        const v = await makeVerifier(newKey);
+        await changeVerifierFn({ data: { verifier: v } });
+        await unlock(newPw, saltB64);
+        toast.success("Senha alterada. Arquivos antigos continuam acessíveis apenas com a senha original.", { duration: 8000 });
+      } else {
+        const newKey = await deriveKey(newPw, saltB64);
+        const v = await makeVerifier(newKey);
+        await setVerifierFn({ data: { verifier: v } });
+        await unlock(newPw, saltB64);
+        toast.success("Senha de criptografia definida.");
+      }
+      setCurrentPw("");
+      setNewPw("");
+      setConfirmPw("");
+      qc.invalidateQueries({ queryKey: ["profile"] });
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setPwBusy(false);
+    }
+  }
 
   return (
     <AppShell email={profile.data?.email}>
@@ -145,6 +190,52 @@ function SettingsPage() {
             )}
 
             <Button onClick={handleSave}>Salvar</Button>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base flex items-center gap-2">
+              <Lock className="h-4 w-4" /> Senha de criptografia
+            </CardTitle>
+            <CardDescription>
+              Esta senha é usada para cifrar seus arquivos no seu dispositivo antes do upload.
+              Ela nunca sai do navegador e não pode ser recuperada — guarde-a com cuidado.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {hasPassword && (
+              <div className="space-y-2">
+                <Label>Senha atual</Label>
+                <Input type="password" value={currentPw} onChange={(e) => setCurrentPw(e.target.value)} />
+              </div>
+            )}
+            <div className="space-y-2">
+              <Label>{hasPassword ? "Nova senha" : "Senha"}</Label>
+              <Input type="password" value={newPw} onChange={(e) => setNewPw(e.target.value)} />
+            </div>
+            <div className="space-y-2">
+              <Label>Confirmar {hasPassword ? "nova senha" : "senha"}</Label>
+              <Input type="password" value={confirmPw} onChange={(e) => setConfirmPw(e.target.value)} />
+            </div>
+
+            {hasPassword && (
+              <Alert>
+                <Info className="h-4 w-4" />
+                <AlertTitle>Atenção ao trocar a senha</AlertTitle>
+                <AlertDescription>
+                  Arquivos já enviados continuam cifrados com a senha anterior — você precisará
+                  dela para descriptografá-los. A nova senha valerá para os próximos uploads.
+                </AlertDescription>
+              </Alert>
+            )}
+
+            <Button
+              onClick={handlePasswordSave}
+              disabled={pwBusy || !newPw || !confirmPw || (hasPassword && !currentPw)}
+            >
+              {pwBusy ? "Processando..." : hasPassword ? "Trocar senha" : "Definir senha"}
+            </Button>
           </CardContent>
         </Card>
       </div>
