@@ -172,6 +172,7 @@ export type Database = {
           display_name: string | null
           email: string | null
           encryption_salt: string
+          encryption_verifier: string | null
           id: string
           quota_bytes: number
           retention_days: number | null
@@ -185,6 +186,7 @@ export type Database = {
           display_name?: string | null
           email?: string | null
           encryption_salt: string
+          encryption_verifier?: string | null
           id: string
           quota_bytes?: number
           retention_days?: number | null
@@ -198,6 +200,7 @@ export type Database = {
           display_name?: string | null
           email?: string | null
           encryption_salt?: string
+          encryption_verifier?: string | null
           id?: string
           quota_bytes?: number
           retention_days?: number | null

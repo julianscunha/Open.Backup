@@ -35,6 +35,42 @@ export const updateProfileSettings = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
+// Define a senha de criptografia pela primeira vez (grava o verifier).
+// Falha se já existir verifier — use changeEncryptionPassword para trocar.
+export const setEncryptionVerifier = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: { verifier: string }) => i)
+  .handler(async ({ context, data }) => {
+    const { data: row } = await context.supabase
+      .from("profiles")
+      .select("encryption_verifier")
+      .eq("id", context.userId)
+      .maybeSingle();
+    if (row?.encryption_verifier) {
+      throw new Error("Senha de criptografia já configurada. Use a opção de troca.");
+    }
+    const { error } = await context.supabase
+      .from("profiles")
+      .update({ encryption_verifier: data.verifier })
+      .eq("id", context.userId);
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
+// Troca o verifier (apenas após o cliente validar a senha atual e
+// re-cifrar/migrar o que for necessário do lado do cliente).
+export const changeEncryptionVerifier = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: { verifier: string }) => i)
+  .handler(async ({ context, data }) => {
+    const { error } = await context.supabase
+      .from("profiles")
+      .update({ encryption_verifier: data.verifier })
+      .eq("id", context.userId);
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
 export const getPricing = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {

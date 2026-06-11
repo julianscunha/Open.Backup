@@ -360,7 +360,7 @@ function UploadPage() {
           open={unlockOpen}
           onOpenChange={setUnlockOpen}
           saltB64={profile.data.encryption_salt}
-          isFirstTime
+          verifier={(profile.data as { encryption_verifier?: string | null }).encryption_verifier ?? null}
           onUnlocked={() => startUpload()}
         />
       )}

@@ -1,5 +1,6 @@
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { deriveKey } from "@/lib/crypto";
+import { supabase } from "@/integrations/supabase/client";
 
 type Ctx = {
   key: CryptoKey | null;
@@ -19,6 +20,22 @@ export function EncryptionKeyProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const lock = useCallback(() => setKey(null), []);
+
+  // Isolamento de sessão: ao trocar de usuário ou deslogar, descarta a chave.
+  useEffect(() => {
+    let currentUserId: string | null = null;
+    supabase.auth.getUser().then(({ data }) => {
+      currentUserId = data.user?.id ?? null;
+    });
+    const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
+      const next = session?.user?.id ?? null;
+      if (event === "SIGNED_OUT" || next !== currentUserId) {
+        setKey(null);
+      }
+      currentUserId = next;
+    });
+    return () => sub.subscription.unsubscribe();
+  }, []);
 
   const value = useMemo(() => ({ key, unlock, lock }), [key, unlock, lock]);
 
