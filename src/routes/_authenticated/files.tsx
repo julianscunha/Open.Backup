@@ -183,6 +183,7 @@ function FilesPage() {
           open={unlockOpen}
           onOpenChange={setUnlockOpen}
           saltB64={profile.data.encryption_salt}
+          verifier={(profile.data as { encryption_verifier?: string | null }).encryption_verifier ?? null}
         />
       )}
 
