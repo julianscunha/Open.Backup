@@ -59,21 +59,22 @@ function Dashboard() {
 
   const projectedAnnual = monthlyTotal * 12;
 
-  const retentionDays = profile.data?.retention_days ?? 0;
+  // Cada arquivo guarda sua própria retenção, definida no momento do upload.
+  // Mudanças no setting do perfil só valem para uploads futuros.
   let nextExpiryDays: number | null = null;
-  if (retentionDays > 0) {
-    const now = Date.now();
-    for (const f of files.data ?? []) {
-      const expiresAt = new Date(f.created_at).getTime() + retentionDays * 86400000;
-      const days = Math.ceil((expiresAt - now) / 86400000);
-      if (nextExpiryDays === null || days < nextExpiryDays) nextExpiryDays = days;
-    }
+  const now = Date.now();
+  for (const f of files.data ?? []) {
+    const r = (f as { retention_days?: number | null }).retention_days ?? 0;
+    if (!r || r <= 0) continue; // 0 ou null = permanente
+    const expiresAt = new Date(f.created_at).getTime() + r * 86400000;
+    const days = Math.ceil((expiresAt - now) / 86400000);
+    if (nextExpiryDays === null || days < nextExpiryDays) nextExpiryDays = days;
   }
   const expiryLabel =
-    retentionDays === 0
-      ? "Sem expiração"
+    (files.data?.length ?? 0) === 0
+      ? "Nenhum arquivo"
       : nextExpiryDays === null
-        ? "Nenhum arquivo"
+        ? "Sem expiração"
         : nextExpiryDays <= 0
           ? "Expira hoje"
           : `Expirando em ${nextExpiryDays} dia${nextExpiryDays === 1 ? "" : "s"}`;

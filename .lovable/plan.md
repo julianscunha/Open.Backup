@@ -1,37 +1,24 @@
 ## Problema
 
-O signup está falhando com erro 500: `Database error saving new user`.
+A regra dita: "a retenção é capturada no momento do upload e novos valores só valem para arquivos futuros". Mas hoje a tabela `files` não guarda `retention_days` por arquivo — o dashboard calcula "expirando em X dias" usando o valor *atual* do perfil para *todos* os arquivos. Por isso, ao trocar 365 → 364, os 3 arquivos existentes passaram a mostrar contagem baseada em 364 dias, em vez de manter os 365 dias originais.
 
-Causa raiz (visível nos logs de auth):
-```
-ERROR: function gen_random_bytes(integer) does not exist (SQLSTATE 42883)
-```
+## Solução
 
-O trigger `handle_new_user` chama `gen_random_bytes(16)` para gerar o `encryption_salt` do perfil, mas a extensão **pgcrypto** não está habilitada no schema correto. Como o trigger roda dentro da transação de signup do GoTrue, qualquer erro aqui aborta toda a criação do usuário em `auth.users`.
+1. **Migração** — adicionar coluna `retention_days int` em `public.files` (nullable; `null` = indefinido/permanente, igual à semântica do perfil). Backfill dos 3 registros existentes com o `retention_days` atual do dono (melhor aproximação, já que não temos histórico).
 
-## Correção
+2. **Capturar no upload** — em `registerFile` (`src/lib/s3.functions.ts`), ler `profiles.retention_days` do usuário e gravar no insert da `files`. Não exigir vindo do cliente (evita manipulação e mantém UI simples).
 
-Criar uma migration que:
+3. **Expor no `listMyFiles`** — incluir `retention_days` no select para o dashboard usar.
 
-1. Habilita `pgcrypto` no schema `extensions` (padrão Supabase):
-   ```sql
-   CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA extensions;
-   ```
-2. Recria `public.handle_new_user` usando uma fonte de aleatoriedade que não dependa de pgcrypto, garantindo robustez mesmo se o `search_path` mudar. Opções:
-   - `encode(extensions.gen_random_bytes(16), 'base64')` (qualificando o schema), **ou**
-   - `replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', '')` (não precisa de pgcrypto; `gen_random_uuid` já é nativo no Postgres 13+).
+4. **Dashboard** (`src/routes/_authenticated/dashboard.tsx`) — trocar o cálculo: iterar arquivos, ignorar os com `retention_days` nulo ou 0 (permanentes), e para cada um calcular `created_at + file.retention_days * 86400000`. Pegar o menor `daysUntilExpiry`. Labels:
+   - sem arquivos com retenção definida → "Sem expiração próxima"
+   - menor ≤ 0 → "Expira hoje"
+   - senão → "Expirando em N dia(s)"
 
-Vou usar a primeira opção (pgcrypto qualificado), que é o padrão e mais previsível.
+5. **Sem mudanças** em settings — o aviso "nova retenção só vale para arquivos futuros" já está correto e agora passa a refletir o comportamento real.
 
-3. Verificar que o policy `INSERT` em `profiles` permite o trigger inserir. Como o trigger é `SECURITY DEFINER` e roda como owner, RLS é ignorado — não precisa mudança aqui.
+## Arquivos
 
-## Validação
-
-Após aplicar a migration:
-1. Tentar signup novamente pela tela `/auth`.
-2. Confirmar que aparece em `auth.users` e em `public.profiles` com `encryption_salt` preenchido.
-3. Conferir os auth logs — não deve haver mais o erro de `gen_random_bytes`.
-
-## Fora de escopo
-
-Nenhuma alteração de UI ou de lógica de aplicação; é exclusivamente um fix de banco.
+- nova migração SQL (add column + backfill)
+- `src/lib/s3.functions.ts` (registerFile grava retention_days; listMyFiles retorna)
+- `src/routes/_authenticated/dashboard.tsx` (cálculo por arquivo)

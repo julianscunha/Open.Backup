@@ -161,10 +161,20 @@ export const registerFile = createServerFn({ method: "POST" })
     }) => i,
   )
   .handler(async ({ context, data }) => {
+    const { data: profile } = await context.supabase
+      .from("profiles")
+      .select("retention_days")
+      .eq("id", context.userId)
+      .maybeSingle();
     const { data: row, error } = await context.supabase
       .from("files")
       .upsert(
-        { ...data, user_id: context.userId, last_modified_cloud: new Date().toISOString() },
+        {
+          ...data,
+          user_id: context.userId,
+          retention_days: profile?.retention_days ?? 0,
+          last_modified_cloud: new Date().toISOString(),
+        },
         { onConflict: "user_id,content_hash" },
       )
       .select()

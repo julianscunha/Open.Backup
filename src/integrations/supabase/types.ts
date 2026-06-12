@@ -65,6 +65,7 @@ export type Database = {
           original_name_encrypted: string
           original_name_hint: string | null
           region: string
+          retention_days: number | null
           s3_bucket: string
           s3_etag: string | null
           s3_key: string
@@ -89,6 +90,7 @@ export type Database = {
           original_name_encrypted: string
           original_name_hint?: string | null
           region: string
+          retention_days?: number | null
           s3_bucket: string
           s3_etag?: string | null
           s3_key: string
@@ -113,6 +115,7 @@ export type Database = {
           original_name_encrypted?: string
           original_name_hint?: string | null
           region?: string
+          retention_days?: number | null
           s3_bucket?: string
           s3_etag?: string | null
           s3_key?: string
