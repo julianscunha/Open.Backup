@@ -11,6 +11,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Download, Eye, Trash2, Lock, Image as ImageIcon, FileText, Music, Video, File as FileIcon } from "lucide-react";
 import { decryptBlob, decryptString, gzipDecompress } from "@/lib/crypto";
+import { zipSync } from "fflate";
 import { useEncryptionKey } from "@/components/EncryptionKeyProvider";
 import { UnlockEncryptionDialog } from "@/components/UnlockEncryptionDialog";
 import { formatBytes, formatDate } from "@/lib/format";
@@ -93,12 +94,7 @@ function FilesPage() {
 
   async function downloadOne(file: Row): Promise<void> {
     if (!key) throw new Error("Desbloqueie a criptografia.");
-    const { url, iv } = await presignFn({ data: { file_id: file.id } });
-    const res = await fetch(url);
-    if (!res.ok) throw new Error(`Falha ao baixar (${res.status})`);
-    const enc = await res.arrayBuffer();
-    let plain = await decryptBlob(enc, iv, key);
-    if (file.compressed) plain = await gzipDecompress(plain);
+    const plain = await decryptToBytes(file);
     const blob = new Blob([plain], { type: file.mime_type ?? "application/octet-stream" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
@@ -109,24 +105,67 @@ function FilesPage() {
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
 
+  async function decryptToBytes(file: Row): Promise<ArrayBuffer> {
+    if (!key) throw new Error("Desbloqueie a criptografia.");
+    const { url, iv } = await presignFn({ data: { file_id: file.id } });
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`Falha ao baixar (${res.status})`);
+    const enc = await res.arrayBuffer();
+    let plain = await decryptBlob(enc, iv, key);
+    if (file.compressed) plain = await gzipDecompress(plain);
+    return plain;
+  }
+
+  function uniqueName(taken: Set<string>, base: string): string {
+    if (!taken.has(base)) { taken.add(base); return base; }
+    const dot = base.lastIndexOf(".");
+    const stem = dot > 0 ? base.slice(0, dot) : base;
+    const ext = dot > 0 ? base.slice(dot) : "";
+    let i = 2;
+    while (taken.has(`${stem} (${i})${ext}`)) i++;
+    const name = `${stem} (${i})${ext}`;
+    taken.add(name);
+    return name;
+  }
+
   async function handleBatchDownload() {
     if (!key) return setUnlockOpen(true);
     const items = filtered.filter((f) => selected.has(f.id));
     if (!items.length) return;
     setBatchBusy(true);
-    let ok = 0, fail = 0;
-    for (const f of items) {
-      try {
-        await downloadOne(f);
-        ok++;
-      } catch (e) {
-        fail++;
-        console.error(e);
+    try {
+      if (items.length === 1) {
+        await downloadOne(items[0]);
+        toast.success("Arquivo baixado");
+        return;
       }
+      const taken = new Set<string>();
+      const entries: Record<string, Uint8Array> = {};
+      for (const f of items) {
+        const bytes = await decryptToBytes(f);
+        const base = names[f.id] ?? `arquivo-${f.id}.${f.original_name_hint ?? "bin"}`;
+        entries[uniqueName(taken, base)] = new Uint8Array(bytes);
+      }
+      const zipped = zipSync(entries, { level: 0 });
+      // Copy into a fresh ArrayBuffer so Blob doesn't choke on SharedArrayBuffer typings
+      const buf = new Uint8Array(zipped.byteLength);
+      buf.set(zipped);
+      const blob = new Blob([buf], { type: "application/zip" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      const ts = new Date().toISOString().replace(/[:T]/g, "-").slice(0, 16);
+      a.download = `backup-${ts}.zip`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      toast.success(`${items.length} arquivos compactados`);
+    } catch (e) {
+      console.error(e);
+      toast.error((e as Error).message || "Falha ao gerar o zip");
+    } finally {
+      setBatchBusy(false);
     }
-    setBatchBusy(false);
-    if (fail) toast.error(`${ok} baixados, ${fail} falharam`);
-    else toast.success(`${ok} arquivo(s) baixado(s)`);
   }
 
   async function handleBatchDelete() {
