@@ -118,9 +118,9 @@ function SettingsPage() {
 
   return (
     <AppShell email={profile.data?.email}>
-      <div className="mx-auto max-w-3xl space-y-6">
-        <div>
-          <h1 className="text-2xl font-semibold">Configurações</h1>
+      <div className="mx-auto w-full max-w-3xl space-y-6">
+        <div className="min-w-0">
+          <h1 className="text-xl sm:text-2xl font-semibold truncate">Configurações</h1>
           <p className="text-sm text-muted-foreground">Padrões usados para novos uploads</p>
         </div>
 
