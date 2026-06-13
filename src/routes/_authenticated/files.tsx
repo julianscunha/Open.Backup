@@ -242,14 +242,14 @@ function FilesPage() {
 
   return (
     <AppShell email={profile.data?.email}>
-      <div className="mx-auto max-w-6xl space-y-4">
+      <div className="mx-auto w-full max-w-6xl space-y-4">
         <div className="flex items-center justify-between flex-wrap gap-2">
-          <div>
-            <h1 className="text-2xl font-semibold">Arquivos</h1>
+          <div className="min-w-0">
+            <h1 className="text-xl sm:text-2xl font-semibold truncate">Arquivos</h1>
             <p className="text-sm text-muted-foreground">Total: {files.data?.length ?? 0}</p>
           </div>
           {!key && profile.data && (
-            <Button variant="outline" onClick={() => setUnlockOpen(true)}>
+            <Button variant="outline" onClick={() => setUnlockOpen(true)} className="w-full sm:w-auto">
               <Lock className="h-4 w-4 mr-2" /> Desbloquear para ver nomes
             </Button>
           )}
@@ -267,17 +267,17 @@ function FilesPage() {
               <Card><CardContent className="py-10 text-center text-sm text-muted-foreground">Nenhum arquivo nesta categoria.</CardContent></Card>
             ) : (
               <div className="space-y-2">
-                <div className="flex items-center gap-3 px-2 py-1">
+                <div className="flex items-center gap-3 px-2 py-1 flex-wrap">
                   <Checkbox checked={allSelected} onCheckedChange={toggleAll} aria-label="Selecionar todos" />
                   <span className="text-sm text-muted-foreground">
                     {someSelected ? `${selected.size} selecionado(s)` : "Selecionar todos"}
                   </span>
                   {someSelected && (
-                    <div className="ml-auto flex gap-2">
-                      <Button size="sm" variant="outline" onClick={handleBatchDownload} disabled={batchBusy}>
+                    <div className="ml-auto flex gap-2 w-full sm:w-auto">
+                      <Button size="sm" variant="outline" onClick={handleBatchDownload} disabled={batchBusy} className="flex-1 sm:flex-none">
                         <Download className="h-4 w-4 mr-1" /> Baixar
                       </Button>
-                      <Button size="sm" variant="outline" onClick={handleBatchDelete} disabled={batchBusy}>
+                      <Button size="sm" variant="outline" onClick={handleBatchDelete} disabled={batchBusy} className="flex-1 sm:flex-none">
                         <Trash2 className="h-4 w-4 mr-1 text-destructive" /> Excluir
                       </Button>
                     </div>
@@ -285,7 +285,7 @@ function FilesPage() {
                 </div>
                 {filtered.map((f) => (
                   <Card key={f.id}>
-                    <CardContent className="flex items-center gap-3 py-3">
+                    <CardContent className="grid grid-cols-[auto_auto_minmax(0,1fr)] sm:flex sm:items-center items-center gap-2 sm:gap-3 py-3">
                       <Checkbox
                         checked={selected.has(f.id)}
                         onCheckedChange={() => toggleOne(f.id)}
@@ -296,19 +296,21 @@ function FilesPage() {
                         <p className="truncate font-medium">
                           {names[f.id] ?? (key ? "Decifrando…" : `Criptografado (.${f.original_name_hint ?? "bin"})`)}
                         </p>
-                        <p className="text-xs text-muted-foreground">
+                        <p className="text-xs text-muted-foreground truncate">
                           {formatBytes(f.size_bytes)} · {f.region} · {f.storage_class} · {formatDate(f.created_at)}
                         </p>
                       </div>
-                      <Button variant="ghost" size="sm" onClick={() => handleView(f)}>
-                        <Eye className="h-4 w-4" />
-                      </Button>
-                      <Button variant="ghost" size="sm" onClick={() => handleDownload(f)}>
-                        <Download className="h-4 w-4" />
-                      </Button>
-                      <Button variant="ghost" size="sm" onClick={() => handleDelete(f)}>
-                        <Trash2 className="h-4 w-4 text-destructive" />
-                      </Button>
+                      <div className="col-span-full flex justify-end gap-1 sm:contents">
+                        <Button variant="ghost" size="sm" onClick={() => handleView(f)}>
+                          <Eye className="h-4 w-4" />
+                        </Button>
+                        <Button variant="ghost" size="sm" onClick={() => handleDownload(f)}>
+                          <Download className="h-4 w-4" />
+                        </Button>
+                        <Button variant="ghost" size="sm" onClick={() => handleDelete(f)}>
+                          <Trash2 className="h-4 w-4 text-destructive" />
+                        </Button>
+                      </div>
                     </CardContent>
                   </Card>
                 ))}

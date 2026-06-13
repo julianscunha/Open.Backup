@@ -81,14 +81,14 @@ function Dashboard() {
 
   return (
     <AppShell email={profile.data?.email}>
-      <div className="mx-auto max-w-6xl space-y-6">
+      <div className="mx-auto w-full max-w-6xl space-y-6">
         <div className="flex items-center justify-between flex-wrap gap-2">
-          <div>
-            <h1 className="text-2xl font-semibold">Dashboard</h1>
+          <div className="min-w-0">
+            <h1 className="text-xl sm:text-2xl font-semibold truncate">Dashboard</h1>
             <p className="text-sm text-muted-foreground">Visão geral do seu backup criptografado</p>
           </div>
-          <Link to="/upload">
-            <Button><UploadIcon className="h-4 w-4 mr-2" /> Novo upload</Button>
+          <Link to="/upload" className="w-full sm:w-auto">
+            <Button className="w-full sm:w-auto"><UploadIcon className="h-4 w-4 mr-2" /> Novo upload</Button>
           </Link>
         </div>
 
