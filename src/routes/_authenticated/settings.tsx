@@ -38,6 +38,7 @@ function SettingsPage() {
   const [retentionDays, setRetentionDays] = useState<number>(365);
   const [initialRetention, setInitialRetention] = useState<number>(365);
   const [displayName, setDisplayName] = useState("");
+  const [quotaGB, setQuotaGB] = useState<number>(10);
 
   useEffect(() => {
     if (profile.data) {
@@ -46,6 +47,8 @@ function SettingsPage() {
       setRetentionDays(r);
       setInitialRetention(r);
       setDisplayName(profile.data.display_name ?? "");
+      const gb = Math.round(((profile.data.quota_bytes ?? 0) / (1024 ** 3)) * 100) / 100;
+      setQuotaGB(gb);
     }
   }, [profile.data]);
 
@@ -55,11 +58,20 @@ function SettingsPage() {
 
   async function handleSave() {
     try {
+      const MAX_GB = 16 * 1024; // 16 TiB
+      if (!Number.isFinite(quotaGB) || quotaGB <= 0 || quotaGB > MAX_GB) {
+        throw new Error("Quota inválida. Defina um valor entre 1 GB e 16 TB (16384 GB).");
+      }
+      const quotaBytes = Math.round(quotaGB * 1024 ** 3);
+      if (quotaBytes < used) {
+        throw new Error("A nova quota é menor que o uso atual. Remova arquivos antes de reduzir.");
+      }
       await updateFn({
         data: {
           default_region: region,
           retention_days: Number(retentionDays),
           display_name: displayName,
+          quota_bytes: quotaBytes,
         },
       });
       toast.success("Configurações salvas");
@@ -134,6 +146,20 @@ function SettingsPage() {
             <p className="text-sm text-muted-foreground">
               {formatBytes(used)} de {formatBytes(quota)} ({pct.toFixed(1)}%)
             </p>
+            <div className="space-y-2 pt-2">
+              <Label>Limite de armazenamento (GB) — máx. 16384 (16 TB)</Label>
+              <Input
+                type="number"
+                min={1}
+                max={16384}
+                step={1}
+                value={quotaGB}
+                onChange={(e) => setQuotaGB(Number(e.target.value))}
+              />
+              <p className="text-xs text-muted-foreground">
+                Defina manualmente a cota da sua conta. Salve em "Padrões de backup" abaixo.
+              </p>
+            </div>
           </CardContent>
         </Card>
 

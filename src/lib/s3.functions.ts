@@ -24,9 +24,16 @@ export const updateProfileSettings = createServerFn({ method: "POST" })
       default_region?: string;
       retention_days?: number;
       display_name?: string;
+      quota_bytes?: number;
     }) => i,
   )
   .handler(async ({ context, data }) => {
+    const MAX_QUOTA = 16 * 1024 ** 4; // 16 TiB
+    if (data.quota_bytes !== undefined) {
+      if (!Number.isFinite(data.quota_bytes) || data.quota_bytes <= 0 || data.quota_bytes > MAX_QUOTA) {
+        throw new Error("Quota inválida. Valor máximo permitido: 16 TB.");
+      }
+    }
     const { error } = await context.supabase
       .from("profiles")
       .update(data)
