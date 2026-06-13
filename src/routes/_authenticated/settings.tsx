@@ -146,6 +146,20 @@ function SettingsPage() {
             <p className="text-sm text-muted-foreground">
               {formatBytes(used)} de {formatBytes(quota)} ({pct.toFixed(1)}%)
             </p>
+            <div className="space-y-2 pt-2">
+              <Label>Limite de armazenamento (GB) — máx. 16384 (16 TB)</Label>
+              <Input
+                type="number"
+                min={1}
+                max={16384}
+                step={1}
+                value={quotaGB}
+                onChange={(e) => setQuotaGB(Number(e.target.value))}
+              />
+              <p className="text-xs text-muted-foreground">
+                Defina manualmente a cota da sua conta. Salve em "Padrões de backup" abaixo.
+              </p>
+            </div>
           </CardContent>
         </Card>
 
