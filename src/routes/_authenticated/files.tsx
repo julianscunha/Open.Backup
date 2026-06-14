@@ -19,7 +19,7 @@ import { CATEGORY_LABEL, type Category } from "@/lib/categories";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/_authenticated/files")({
-  head: () => ({ meta: [{ title: "Arquivos — Cloud Backup" }] }),
+  head: () => ({ meta: [{ title: "Arquivos — Real Backup" }] }),
   component: FilesPage,
 });
 

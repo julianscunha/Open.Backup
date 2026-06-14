@@ -6,9 +6,9 @@ export const Route = createFileRoute("/")({
   ssr: false,
   head: () => ({
     meta: [
-      { title: "Cloud Backup" },
+      { title: "Real Backup" },
       { name: "description", content: "Backup criptografado de ponta a ponta para AWS S3." },
-      { property: "og:title", content: "Cloud Backup" },
+      { property: "og:title", content: "Real Backup" },
       { property: "og:description", content: "Backup criptografado de ponta a ponta para AWS S3." },
     ],
   }),

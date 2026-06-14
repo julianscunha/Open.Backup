@@ -67,7 +67,7 @@ export function AppShell({ children, email }: { children: ReactNode; email?: str
       <aside className="hidden md:flex w-60 flex-col border-r bg-sidebar text-sidebar-foreground">
         <div className="flex items-center gap-2 px-4 py-4 border-b">
           <Cloud className="h-5 w-5 text-primary" />
-          <span className="font-semibold">Cloud Backup</span>
+          <span className="font-semibold">Real Backup</span>
         </div>
         {navList}
         {footer}
@@ -84,7 +84,7 @@ export function AppShell({ children, email }: { children: ReactNode; email?: str
               <SheetTitle className="sr-only">Menu</SheetTitle>
               <div className="flex items-center gap-2 px-4 py-4 border-b">
                 <Cloud className="h-5 w-5 text-primary" />
-                <span className="font-semibold">Cloud Backup</span>
+                <span className="font-semibold">Real Backup</span>
               </div>
               {navList}
               {footer}
@@ -92,7 +92,7 @@ export function AppShell({ children, email }: { children: ReactNode; email?: str
           </Sheet>
           <div className="flex items-center gap-2 min-w-0 justify-center">
             <Cloud className="h-5 w-5 text-primary shrink-0" />
-            <span className="font-semibold truncate">Cloud Backup</span>
+            <span className="font-semibold truncate">Real Backup</span>
           </div>
           <Button variant="ghost" size="icon" onClick={handleSignOut} aria-label="Sair">
             <LogOut className="h-4 w-4" />
