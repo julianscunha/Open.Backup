@@ -13,7 +13,7 @@ import { formatBytes } from "@/lib/format";
 import { CATEGORY_LABEL, type Category } from "@/lib/categories";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
-  head: () => ({ meta: [{ title: "Dashboard — Cloud Backup" }] }),
+  head: () => ({ meta: [{ title: "Dashboard — Real Backup" }] }),
   component: Dashboard,
 });
 

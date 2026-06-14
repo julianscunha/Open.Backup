@@ -25,7 +25,7 @@ import { UnlockEncryptionDialog } from "@/components/UnlockEncryptionDialog";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/_authenticated/upload")({
-  head: () => ({ meta: [{ title: "Upload — Cloud Backup" }] }),
+  head: () => ({ meta: [{ title: "Upload — Real Backup" }] }),
   component: UploadPage,
 });
 

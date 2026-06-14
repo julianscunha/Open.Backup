@@ -18,7 +18,7 @@ import { deriveKey, makeVerifier, checkVerifier } from "@/lib/crypto";
 import { useEncryptionKey } from "@/components/EncryptionKeyProvider";
 
 export const Route = createFileRoute("/_authenticated/settings")({
-  head: () => ({ meta: [{ title: "Configurações — Cloud Backup" }] }),
+  head: () => ({ meta: [{ title: "Configurações — Real Backup" }] }),
   component: SettingsPage,
 });
 

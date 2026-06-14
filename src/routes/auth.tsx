@@ -12,7 +12,7 @@ import { toast } from "sonner";
 
 export const Route = createFileRoute("/auth")({
   ssr: false,
-  head: () => ({ meta: [{ title: "Entrar — Cloud Backup" }] }),
+  head: () => ({ meta: [{ title: "Entrar — Real Backup" }] }),
   component: AuthPage,
 });
 
@@ -64,7 +64,7 @@ function AuthPage() {
           <div className="mx-auto mb-2 flex h-12 w-12 items-center justify-center rounded-full bg-primary/10">
             <Cloud className="h-6 w-6 text-primary" />
           </div>
-          <CardTitle>Cloud Backup</CardTitle>
+          <CardTitle>Real Backup</CardTitle>
           <CardDescription>Backup criptografado de ponta a ponta para AWS S3</CardDescription>
         </CardHeader>
         <CardContent>

@@ -14,12 +14,13 @@ import { decryptBlob, decryptString, gzipDecompress } from "@/lib/crypto";
 import { zipSync } from "fflate";
 import { useEncryptionKey } from "@/components/EncryptionKeyProvider";
 import { UnlockEncryptionDialog } from "@/components/UnlockEncryptionDialog";
+import { MediaThumb } from "@/components/MediaThumb";
 import { formatBytes, formatDate } from "@/lib/format";
 import { CATEGORY_LABEL, type Category } from "@/lib/categories";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/_authenticated/files")({
-  head: () => ({ meta: [{ title: "Arquivos — Cloud Backup" }] }),
+  head: () => ({ meta: [{ title: "Arquivos — Real Backup" }] }),
   component: FilesPage,
 });
 
@@ -291,7 +292,17 @@ function FilesPage() {
                         onCheckedChange={() => toggleOne(f.id)}
                         aria-label="Selecionar arquivo"
                       />
-                      <CategoryIcon category={f.category} />
+                      {f.category === "photo" || f.category === "video" ? (
+                        <MediaThumb
+                          fileId={f.id}
+                          kind={f.category as "photo" | "video"}
+                          mime={f.mime_type}
+                          compressed={f.compressed}
+                          onClick={f.category === "video" ? () => handleView(f) : () => handleView(f)}
+                        />
+                      ) : (
+                        <CategoryIcon category={f.category} />
+                      )}
                       <div className="flex-1 min-w-0">
                         <p className="truncate font-medium">
                           {names[f.id] ?? (key ? "Decifrando…" : `Criptografado (.${f.original_name_hint ?? "bin"})`)}
