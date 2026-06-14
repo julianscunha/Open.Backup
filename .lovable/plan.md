@@ -1,32 +1,36 @@
-## Objetivo
-Tornar o webapp instalável em celular/desktop (Add to Home Screen), abrindo em tela cheia sem barra do navegador, com ícone próprio e nome definido.
-
 ## Mudanças
 
-### 1. Manifesto — `public/manifest.webmanifest`
-Criar manifesto com:
-- `name`: "Lovable App" (ou nome real do app)
-- `short_name`: versão curta para ícone
-- `start_url`: "/"
-- `display`: "standalone"
-- `theme_color` e `background_color` alinhados ao design system
-- Ícones nos tamanhos 192×192, 512×512
+### 1. Renomear o app para "Real Backup"
+- `public/manifest.webmanifest`: `name` "Real Backup", `short_name` "Real Backup".
+- `src/routes/__root.tsx`: `title`, `description`, `og:title`, `og:description`, `apple-mobile-web-app-title` → "Real Backup".
+- `src/routes/_authenticated/files.tsx`: `head().meta.title` → "Arquivos — Real Backup".
+- `src/routes/_authenticated/dashboard.tsx`, `settings.tsx`, `upload.tsx`: ajustar títulos que contenham "Cloud Backup" / "Lovable App".
+- `src/components/AppShell.tsx`: trocar o texto do logo/branding para "Real Backup".
 
-### 2. Ícones — `public/icon-192.png`, `public/icon-512.png`
-Gerar ícones do app via imagegen. Se houver identidade visual (logo/cores), usar ela.
+### 2. Miniaturas de fotos no painel de arquivos
+Como tudo é E2E criptografado, a miniatura precisa ser gerada no cliente.
 
-### 3. Meta tags — `src/routes/__root.tsx`
-Adicionar no `<head>`:
-- `<link rel="manifest" href="/manifest.webmanifest" />`
-- `<meta name="theme-color" content="..." />`
-- `<link rel="apple-touch-icon" href="/icon-192.png" />`
+- Em `src/routes/_authenticated/files.tsx`, criar `<PhotoThumb file={f} />`:
+  - Substitui o ícone genérico quando `f.category === "photo"`.
+  - Quadradinho 48×48 com `rounded-md overflow-hidden bg-muted`.
+  - Usa `IntersectionObserver` (via `useEffect` + `ref`) para só baixar/decifrar quando entra na viewport.
+  - Quando a chave existir e o card aparece: chama `presignDownload` → `fetch` → `decryptBlob` → (se `compressed`) `gzipDecompress` → cria `Blob` `URL.createObjectURL` e exibe em `<img>`.
+  - Estado intermediário: ícone de imagem com spinner suave. Sem chave: ícone bloqueado.
+  - Cache em ref `Map<id, string>` no nível da página para evitar re-decifrar ao trocar de aba.
+  - `useEffect` cleanup revoga as object URLs ao desmontar.
+  - Limite de simultaneidade (fila simples, max 3) para não travar com muitas fotos.
 
-### 4. Verificar metadados
-Confirmar que `title` e `description` no `head()` do root estão preenchidos com nome real do app (não placeholders genéricos).
+### 3. Mini player de vídeo
+- Para `f.category === "video"`, criar `<VideoThumb file={f} onPlay={() => handleView(f)} />` (mesmo lazy + cache):
+  - Decifra o vídeo, cria object URL e usa um `<video muted playsInline preload="metadata">` 64×48 como pôster.
+  - Sobreposto, um botão de play (ícone `Play` da lucide) com `bg-black/40`.
+  - Clique no thumb chama `handleView(file)` — o `Dialog` existente já contém o player (`<video controls>`). Esse é o "mini reprodutor".
+- O `Dialog` atual já serve como mini player; nenhuma mudança estrutural no viewer.
 
-## O que NÃO fazer
-- Não adicionar service worker ou offline caching (o usuário pediu apenas "PWA instalável", não offline).
-- Não usar vite-plugin-pwa nem workbox.
+### 4. Detalhes
+- Não altera o backend nem o schema.
+- Decryption acontece sob demanda; sem chave, mostra ícone padrão (comportamento atual preservado).
+- Mantém os botões de ação (ver/baixar/excluir) intactos.
 
-## Entrega
-App instalável em iOS e Android via "Adicionar à Tela Inicial", abre em tela cheia sem barra do navegador.
+## Sem mudanças
+- Lógica de upload, rotas, RLS, server functions.
