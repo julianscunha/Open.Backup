@@ -154,6 +154,7 @@ function UploadPage() {
               content_hash: it.hash!,
               content_type: "application/octet-stream",
               size_bytes: blob.size,
+              encrypted_size_bytes: blob.size,
               category,
             },
           });

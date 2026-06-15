@@ -118,18 +118,25 @@ export const presignUploadFn = createServerFn({ method: "POST" })
       content_hash: string;
       content_type: string;
       size_bytes: number;
+      encrypted_size_bytes?: number;
       category?: FileCategory;
     }) => i,
   )
   .handler(async ({ context, data }) => {
     const aws = await import("@/lib/aws.server");
+    // Server-enforced upload size cap (per-object), bound to the presigned URL.
+    const MAX_OBJECT_BYTES = 5 * 1024 * 1024 * 1024; // 5 GiB
+    const expected = Number(data.encrypted_size_bytes ?? data.size_bytes);
+    if (!Number.isFinite(expected) || expected <= 0 || expected > MAX_OBJECT_BYTES) {
+      throw new Error("Tamanho de upload inválido.");
+    }
     // Quota check
     const { data: profile } = await context.supabase
       .from("profiles")
       .select("used_bytes, quota_bytes, retention_days")
       .eq("id", context.userId)
       .maybeSingle();
-    if (profile && profile.used_bytes + data.size_bytes > profile.quota_bytes) {
+    if (profile && profile.used_bytes + expected > profile.quota_bytes) {
       throw new Error("Cota excedida. Aumente a quota ou remova arquivos.");
     }
     const storageClass = pickStorageClass(profile?.retention_days ?? 0, data.category);
@@ -141,6 +148,7 @@ export const presignUploadFn = createServerFn({ method: "POST" })
       key,
       contentType: data.content_type,
       storageClass,
+      contentLength: expected,
     });
     return { url, bucket, key, storage_class: storageClass };
   });
@@ -168,17 +176,38 @@ export const registerFile = createServerFn({ method: "POST" })
     }) => i,
   )
   .handler(async ({ context, data }) => {
+    const aws = await import("@/lib/aws.server");
+    // Verify actual uploaded size from S3 — never trust client-supplied encrypted_size_bytes.
+    const head = await aws.headObject({
+      region: data.region,
+      bucket: data.s3_bucket,
+      key: data.s3_key,
+    });
+    const actualEncryptedSize = Number(head.contentLength ?? 0);
+    if (!actualEncryptedSize) {
+      throw new Error("Objeto não encontrado no armazenamento.");
+    }
     const { data: profile } = await context.supabase
       .from("profiles")
-      .select("retention_days")
+      .select("retention_days, used_bytes, quota_bytes")
       .eq("id", context.userId)
       .maybeSingle();
+    if (profile && profile.used_bytes + actualEncryptedSize > profile.quota_bytes) {
+      // Roll back the orphan object to avoid wasting storage.
+      try {
+        await aws.deleteObject({ region: data.region, bucket: data.s3_bucket, key: data.s3_key });
+      } catch {}
+      throw new Error("Cota excedida. Upload cancelado.");
+    }
     const { data: row, error } = await context.supabase
       .from("files")
       .upsert(
         {
           ...data,
           user_id: context.userId,
+          encrypted_size_bytes: actualEncryptedSize,
+          s3_etag: head.etag ?? data.s3_etag,
+          s3_version_id: head.versionId ?? data.s3_version_id,
           retention_days: profile?.retention_days ?? 0,
           last_modified_cloud: new Date().toISOString(),
         },

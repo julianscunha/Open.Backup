@@ -29,6 +29,17 @@ export function isSupportedRegion(r: string): r is Region {
   return (SUPPORTED_REGIONS as readonly string[]).includes(r);
 }
 
+function allowedCorsOrigins(): string[] {
+  const raw = process.env.APP_ALLOWED_ORIGINS || process.env.APP_ORIGIN || "";
+  const list = raw
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  // Fail closed: if not configured, only allow same-origin uploads via the app.
+  // Avoids the wildcard CORS that lets any site replay leaked presigned URLs.
+  return list.length > 0 ? list : ["null"];
+}
+
 function requireEnv(name: string): string {
   const v = process.env[name];
   if (!v) throw new Error(`Missing env: ${name}`);
@@ -112,9 +123,9 @@ export async function ensureBucket(region: string): Promise<string> {
             {
               AllowedHeaders: ["*"],
               AllowedMethods: ["GET", "PUT", "HEAD"],
-              AllowedOrigins: ["*"],
+              AllowedOrigins: allowedCorsOrigins(),
               ExposeHeaders: ["ETag", "x-amz-version-id"],
-              MaxAgeSeconds: 3000,
+              MaxAgeSeconds: 600,
             },
           ],
         },
@@ -162,12 +173,14 @@ export async function presignPut(params: {
   key: string;
   contentType?: string;
   storageClass?: string;
+  contentLength?: number;
 }) {
   const cmd = new PutObjectCommand({
     Bucket: params.bucket,
     Key: params.key,
     ContentType: params.contentType ?? "application/octet-stream",
     StorageClass: params.storageClass as any,
+    ContentLength: params.contentLength,
   });
   return getSignedUrl(getS3(params.region), cmd, { expiresIn: 900 });
 }
