@@ -173,12 +173,14 @@ export async function presignPut(params: {
   key: string;
   contentType?: string;
   storageClass?: string;
+  contentLength?: number;
 }) {
   const cmd = new PutObjectCommand({
     Bucket: params.bucket,
     Key: params.key,
     ContentType: params.contentType ?? "application/octet-stream",
     StorageClass: params.storageClass as any,
+    ContentLength: params.contentLength,
   });
   return getSignedUrl(getS3(params.region), cmd, { expiresIn: 900 });
 }
