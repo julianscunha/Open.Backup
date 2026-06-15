@@ -30,7 +30,7 @@ export async function deriveKey(password: string, saltB64: string): Promise<Cryp
     { name: "PBKDF2", salt: salt as BufferSource, iterations: PBKDF2_ITER, hash: "SHA-256" },
     baseKey,
     { name: "AES-GCM", length: 256 },
-    false,
+    true,
     ["encrypt", "decrypt"],
   );
 }
