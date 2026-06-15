@@ -112,7 +112,7 @@ export function MediaThumb({ fileId, kind, mime, compressed, onClick }: Props) {
       className={`relative h-12 w-12 shrink-0 rounded-md overflow-hidden bg-muted flex items-center justify-center ${
         onClick ? "cursor-pointer hover:opacity-90" : ""
       }`}
-      aria-label={kind === "video" ? "Reproduzir vídeo" : "Foto"}
+      aria-label={kind === "video" ? "Reproduzir vídeo" : "Visualização da foto"}
     >
       {!key ? (
         <Lock className="h-4 w-4 text-muted-foreground" />
