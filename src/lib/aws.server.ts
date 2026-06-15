@@ -123,9 +123,9 @@ export async function ensureBucket(region: string): Promise<string> {
             {
               AllowedHeaders: ["*"],
               AllowedMethods: ["GET", "PUT", "HEAD"],
-              AllowedOrigins: ["*"],
+              AllowedOrigins: allowedCorsOrigins(),
               ExposeHeaders: ["ETag", "x-amz-version-id"],
-              MaxAgeSeconds: 3000,
+              MaxAgeSeconds: 600,
             },
           ],
         },
