@@ -1,45 +1,67 @@
-# Documentação para repositório GitHub — Real Backup
+## Objetivo
 
-Hoje o projeto não tem README nem qualquer documentação. Vou gerar um conjunto de arquivos prontos para um repositório público/privado no GitHub.
+Tornar o Real Backup instalável como PWA em Android (e iOS) sem service worker — apenas metadados de manifest + ícones + tags `<head>`. Sem offline, sem cache-busting, sem mexer em criptografia/uploads.
 
-## Arquivos a criar
+## Por que manifest-only
 
-### Raiz do repositório
-- **`README.md`** — documento principal, em português, com:
-  - Descrição do app (backup E2E criptografado com S3 multi-região)
-  - Badges (stack: TanStack Start, React 19, Vite, Tailwind v4, Supabase, AWS S3)
-  - Funcionalidades (upload com compressão+AES-GCM, deduplicação por hash, lifecycle Glacier, multi-região, auto-unlock por dispositivo, quotas, retenção)
-  - Stack técnico e arquitetura (alto nível, com diagrama ASCII cliente ↔ TanStack server fns ↔ Supabase + S3)
-  - Pré-requisitos (Node/Bun, conta Lovable Cloud, conta AWS com IAM)
-  - Setup local (clonar, `bun install`, variáveis de ambiente, `bun dev`)
-  - Variáveis de ambiente (tabela com nome, escopo client/server, obrigatório, descrição)
-  - Scripts disponíveis (`dev`, `build`, `start`, `lint`)
-  - Modelo de segurança (E2E, PBKDF2+AES-GCM, verifier, chave nunca sai do dispositivo, IndexedDB para auto-unlock, RLS no banco, CORS S3 restrito)
-  - Estrutura de pastas resumida
-  - Deploy (Lovable + GitHub sync, opção self-host)
-  - Licença e contribuição (links)
+O usuário escolheu "instalar no celular rapidamente". Não foi pedido funcionamento offline, push, nem publicação na Play Store. Manifest-only é o caminho mais seguro: zero risco de quebrar preview Lovable com service worker stale, zero impacto no fluxo E2E (WebCrypto, IndexedDB e presigned URLs continuam funcionando idênticos no Chrome instalado).
 
-- **`LICENSE`** — MIT (padrão, ajustável depois se o usuário quiser outra).
-- **`.env.example`** — todas as variáveis (`VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, `VITE_SUPABASE_PROJECT_ID`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_BACKUP_BUCKET_PREFIX`, `AWS_BACKUP_BUCKET` opcional, `APP_ALLOWED_ORIGINS`, `LOVABLE_API_KEY`) com placeholders e comentários — **sem valores reais**.
-- **`CONTRIBUTING.md`** — fluxo de trabalho (branch, commits convencionais, PR, lint), como rodar localmente, política de migrations Supabase (apenas adicionar novos arquivos timestampados).
-- **`SECURITY.md`** — como reportar vulnerabilidades, escopo (E2E, RLS, presigned URLs), o que não é considerado vulnerabilidade.
-- **`CHANGELOG.md`** — esqueleto seguindo Keep a Changelog, com seção "Unreleased".
+## Mudanças
 
-### Pasta `docs/`
-- **`docs/architecture.md`** — fluxo detalhado: registro → derivação de chave → upload (gzip → AES-GCM → presigned PUT com `ContentLength` → `HeadObject` → registro no banco) → download → exclusão; tabelas do Supabase e papéis dos triggers.
-- **`docs/security.md`** — modelo de ameaças, decisões (chave nunca no servidor, CORS S3 restrito por `APP_ALLOWED_ORIGINS`, quota verificada via `HeadObject`, RLS por `auth.uid()`), limites conhecidos (esquecer a senha = perda de dados).
-- **`docs/aws-setup.md`** — passo a passo para criar usuário IAM, política mínima (`s3:CreateBucket`, `s3:PutBucketVersioning`, `s3:PutBucketCORS`, `s3:PutBucketLifecycleConfiguration`, `s3:ListBucket`, `s3:GetObject`, `s3:PutObject`, `s3:DeleteObject`, `s3:HeadObject`), regiões suportadas, dica de usar `AWS_BACKUP_BUCKET` para bucket único.
-- **`docs/deployment.md`** — publicar via Lovable, conectar GitHub, opção self-host (Cloudflare Workers via TanStack Start), variáveis necessárias em cada ambiente.
+### 1. `public/manifest.webmanifest` — revisar/completar
+Garantir todos os campos exigidos pelo Chrome para mostrar o prompt "Adicionar à tela inicial":
+- `name`: "Real Backup"
+- `short_name`: "Real Backup"
+- `description`: descrição curta em PT
+- `start_url`: "/dashboard"
+- `scope`: "/"
+- `display`: "standalone"
+- `orientation`: "portrait"
+- `background_color`: cor do tema (ler de `src/styles.css`)
+- `theme_color`: idem
+- `lang`: "pt-BR"
+- `categories`: ["productivity", "utilities"]
+- `icons`: 192x192 e 512x512 (PNG, `purpose: "any"`) + 512x512 `purpose: "maskable"` (recortável para Android adaptive icons)
 
-### Atualizações em arquivos existentes
-- **`.gitignore`** — verificar se já cobre `.env`, `node_modules`, `.tanstack`, `dist`, `.lovable`; complementar se faltar.
+### 2. Ícones em `public/`
+Gerar 3 PNGs a partir de um ícone novo (cofre/escudo com nuvem, alinhado ao branding Real Backup):
+- `public/icon-192.png` (192x192)
+- `public/icon-512.png` (512x512)
+- `public/icon-maskable-512.png` (512x512, com safe-zone de 80% para Android mascarar)
+- `public/apple-touch-icon.png` (180x180) para iOS
 
-## O que NÃO será incluído
-- Nenhum segredo real (chaves AWS, service role, JWTs) — só placeholders no `.env.example`.
-- Sem referência a dashboards de Supabase nem IDs internos.
-- Sem alteração de código de aplicação — só documentação.
+### 3. `<head>` em `src/routes/__root.tsx`
+Adicionar tags que Chrome/Safari consultam ao instalar:
+- `<link rel="manifest" href="/manifest.webmanifest">`
+- `<meta name="theme-color" content="...">`
+- `<link rel="apple-touch-icon" href="/apple-touch-icon.png">`
+- `<meta name="apple-mobile-web-app-capable" content="yes">`
+- `<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">`
+- `<meta name="apple-mobile-web-app-title" content="Real Backup">`
+- `<meta name="mobile-web-app-capable" content="yes">`
 
-## Pontos a confirmar
-1. Idioma: **português** em todos os docs (consistente com a UI). Confirmar se prefere inglês ou bilíngue.
-2. Licença: **MIT**. Confirmar ou indicar outra (Apache-2.0, proprietária, etc.).
-3. Incluir badges shields.io no README (build, license, stack)? Padrão: sim.
+(Verificar antes quais já existem para não duplicar.)
+
+### 4. Documentação
+- `docs/install-android.md` (novo): passo-a-passo para o usuário final — abrir o app publicado no Chrome Android → menu ⋮ → "Instalar app" / "Adicionar à tela inicial". Mesmo procedimento iOS via Safari → Compartilhar → "Adicionar à Tela de Início". Notar limitação iOS: sem prompt automático.
+- `README.md`: nova seção "Instalar no celular" linkando ao guia.
+
+## O que NÃO será feito
+
+- Nenhum service worker, nenhum `vite-plugin-pwa`, nenhum `workbox`.
+- Sem suporte offline (uploads/downloads exigem rede de qualquer forma).
+- Sem TWA / Play Store (caminho separado, requer conta Google Play + assetlinks).
+- Sem Capacitor / código nativo.
+- Sem alterações em CORS S3, server functions, RLS, ou fluxo de criptografia.
+- Sem mexer em `src/integrations/supabase/*` nem em migrations.
+
+## Limitações conhecidas (a comunicar no doc)
+
+- iOS Safari não mostra prompt automático — usuário precisa usar "Adicionar à Tela de Início" manualmente.
+- Após instalado, alterações em `start_url`/`scope`/`id` exigem reinstalar.
+- Uploads grandes (>1 GiB) podem sofrer limite de memória em WebViews/PWAs Android antigos — comportamento idêntico ao Chrome atual.
+- Biometria nativa não está disponível neste caminho — auto-unlock continua via IndexedDB (escolha atual).
+
+## Próximo passo após aprovar
+
+Trocar para build mode, gerar os 3 ícones (imagegen), atualizar manifest + `__root.tsx`, criar `docs/install-android.md`, e adicionar seção no README.
