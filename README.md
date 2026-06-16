@@ -129,6 +129,10 @@ docs/                     # documentação detalhada
 - **Lovable**: publique direto pelo botão *Publish*. A sincronização com GitHub é bidirecional — ver [`docs/deployment.md`](docs/deployment.md).
 - **Self-host**: o build alvo é Cloudflare Workers; qualquer host compatível com TanStack Start serve.
 
+## Instalar no celular (PWA)
+
+O Real Backup é instalável em Android e iOS sem precisar de Play Store — basta abrir no navegador e usar **"Instalar app"** (Chrome/Edge) ou **"Adicionar à Tela de Início"** (Safari iOS). Passo a passo em [`docs/install-android.md`](docs/install-android.md).
+
 ## Contribuição
 
 Veja [`CONTRIBUTING.md`](CONTRIBUTING.md).
