@@ -4,7 +4,7 @@
   "description": "Backup criptografado de ponta a ponta",
   "lang": "pt-BR",
   "dir": "ltr",
-  "start_url": "/dashboard",
+  "start_url": "/dashboard?source=pwa",
   "id": "/",
   "scope": "/",
   "display": "standalone",

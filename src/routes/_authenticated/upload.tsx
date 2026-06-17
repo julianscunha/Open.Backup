@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   getMyProfile,
   getPricing,
@@ -23,6 +23,15 @@ import { formatBytes } from "@/lib/format";
 import { useEncryptionKey } from "@/components/EncryptionKeyProvider";
 import { UnlockEncryptionDialog } from "@/components/UnlockEncryptionDialog";
 import { toast } from "sonner";
+import {
+  addPending,
+  removePending,
+  listPending,
+  updatePending,
+  withRetry,
+  isRetriableError,
+  type PendingUpload,
+} from "@/lib/upload-queue";
 
 export const Route = createFileRoute("/_authenticated/upload")({
   head: () => ({ meta: [{ title: "Upload — Real Backup" }] }),
@@ -30,6 +39,7 @@ export const Route = createFileRoute("/_authenticated/upload")({
 });
 
 type Item = {
+  id?: string; // IndexedDB pending id (so we can clear it on success)
   file: File;
   hash?: string;
   status: "pending" | "hashing" | "duplicate" | "ready" | "uploading" | "done" | "error";
@@ -55,10 +65,72 @@ function UploadPage() {
   const [items, setItems] = useState<Item[]>([]);
   const [analyzing, setAnalyzing] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [online, setOnline] = useState(
+    typeof navigator !== "undefined" ? navigator.onLine : true,
+  );
   const { key } = useEncryptionKey();
   const [unlockOpen, setUnlockOpen] = useState(false);
   const dirRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const uploadingRef = useRef(false);
+  const itemsRef = useRef<Item[]>([]);
+  itemsRef.current = items;
+
+  // Hydrate from IndexedDB: anything left over from a previous session
+  // (network drop, app killed, page reload) shows up automatically.
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const pending = await listPending();
+        if (cancelled || pending.length === 0) return;
+        const restored: Item[] = pending.map((p: PendingUpload) => {
+          const f = new File([p.blob], p.name, { type: p.type });
+          return {
+            id: p.id,
+            file: f,
+            hash: p.hash,
+            status: p.lastError ? "error" : "ready",
+            progress: 0,
+            error: p.lastError,
+            willCompress: isCompressible(p.type, p.name),
+          };
+        });
+        setItems((cur) => {
+          const existingIds = new Set(cur.map((c) => c.id).filter(Boolean));
+          return [...cur, ...restored.filter((r) => !existingIds.has(r.id))];
+        });
+      } catch (e) {
+        console.warn("[upload-queue] hydrate failed", e);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Track online/offline; auto-resume when the network comes back.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const goOn = () => {
+      setOnline(true);
+      // If there are errored/ready items and an unlocked key, retry quietly.
+      if (!uploadingRef.current && key) {
+        const hasWork = itemsRef.current.some(
+          (i) => i.status === "ready" || i.status === "error",
+        );
+        if (hasWork) void startUpload();
+      }
+    };
+    const goOff = () => setOnline(false);
+    window.addEventListener("online", goOn);
+    window.addEventListener("offline", goOff);
+    return () => {
+      window.removeEventListener("online", goOn);
+      window.removeEventListener("offline", goOff);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
 
   const totalBytes = items.reduce((s, i) => (i.status === "duplicate" ? s : s + i.file.size), 0);
   const compressibleCount = items.filter((i) => i.status !== "duplicate" && i.willCompress).length;
@@ -83,12 +155,19 @@ function UploadPage() {
 
   async function addFiles(list: FileList | null) {
     if (!list || list.length === 0) return;
-    const fresh: Item[] = Array.from(list).map((f) => ({
-      file: f,
-      status: "pending",
-      progress: 0,
-      willCompress: isCompressible(f.type, f.name),
-    }));
+    const files = Array.from(list);
+    // Persist Blobs immediately so they survive page reload / app kill.
+    const fresh: Item[] = [];
+    for (const f of files) {
+      const persisted = await addPending(f).catch(() => null);
+      fresh.push({
+        id: persisted?.id,
+        file: f,
+        status: "pending",
+        progress: 0,
+        willCompress: isCompressible(f.type, f.name),
+      });
+    }
     setItems((cur) => [...cur, ...fresh]);
     setAnalyzing(true);
     try {
@@ -96,6 +175,7 @@ function UploadPage() {
       for (const it of fresh) {
         const buf = await it.file.arrayBuffer();
         const hash = await sha256Hex(buf);
+        if (it.id) await updatePending(it.id, { hash }).catch(() => {});
         hashed.push({ ...it, hash, status: "ready" });
       }
       const existing = new Set(await checkHashesFn({ data: { hashes: hashed.map((h) => h.hash!) } }));
@@ -103,6 +183,9 @@ function UploadPage() {
         const map = new Map(cur.map((c) => [c.file, c]));
         for (const h of hashed) {
           const status: Item["status"] = existing.has(h.hash!) ? "duplicate" : "ready";
+          if (status === "duplicate" && h.id) {
+            void removePending(h.id).catch(() => {});
+          }
           map.set(h.file, { ...h, status });
         }
         return Array.from(map.values());
@@ -115,7 +198,11 @@ function UploadPage() {
   }
 
   function removeItem(idx: number) {
-    setItems((cur) => cur.filter((_, i) => i !== idx));
+    setItems((cur) => {
+      const target = cur[idx];
+      if (target?.id) void removePending(target.id).catch(() => {});
+      return cur.filter((_, i) => i !== idx);
+    });
   }
 
   async function startUpload() {
@@ -124,12 +211,14 @@ function UploadPage() {
       return;
     }
     if (!profile.data) return;
+    if (uploadingRef.current) return;
+    uploadingRef.current = true;
     setUploading(true);
     try {
       const region = profile.data.default_region;
       for (let idx = 0; idx < items.length; idx++) {
         const it = items[idx];
-        if (it.status !== "ready") continue;
+        if (it.status !== "ready" && it.status !== "error") continue;
         try {
           setItems((cur) => cur.map((c, i) => (i === idx ? { ...c, status: "uploading", progress: 5 } : c)));
           let plain = await it.file.arrayBuffer();
@@ -148,16 +237,22 @@ function UploadPage() {
           const { blob, ivB64 } = await encryptBlob(plain, key);
           const encryptedName = await encryptString(it.file.name, key);
           const category = categoryFromMime(it.file.type, it.file.name);
-          const presign = await presignFn({
-            data: {
-              region,
-              content_hash: it.hash!,
-              content_type: "application/octet-stream",
-              size_bytes: blob.size,
-              encrypted_size_bytes: blob.size,
-              category,
-            },
-          });
+          // Retry presign + PUT with exponential backoff; waits for `online`
+          // automatically if the device is offline mid-upload.
+          const presign = await withRetry(
+            () =>
+              presignFn({
+                data: {
+                  region,
+                  content_hash: it.hash!,
+                  content_type: "application/octet-stream",
+                  size_bytes: blob.size,
+                  encrypted_size_bytes: blob.size,
+                  category,
+                },
+              }),
+            { shouldRetry: isRetriableError },
+          );
           setItems((cur) =>
             cur.map((c, i) =>
               i === idx
@@ -165,20 +260,28 @@ function UploadPage() {
                 : c,
             ),
           );
-          await new Promise<void>((resolve, reject) => {
-            const xhr = new XMLHttpRequest();
-            xhr.open("PUT", presign.url);
-            xhr.setRequestHeader("Content-Type", "application/octet-stream");
-            xhr.upload.onprogress = (e) => {
-              if (e.lengthComputable) {
-                const p = 30 + (e.loaded / e.total) * 60;
-                setItems((cur) => cur.map((c, i) => (i === idx ? { ...c, progress: p } : c)));
-              }
-            };
-            xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error(`S3 ${xhr.status}`)));
-            xhr.onerror = () => reject(new Error("Erro de rede"));
-            xhr.send(blob);
-          });
+          await withRetry(
+            () =>
+              new Promise<void>((resolve, reject) => {
+                const xhr = new XMLHttpRequest();
+                xhr.open("PUT", presign.url);
+                xhr.setRequestHeader("Content-Type", "application/octet-stream");
+                xhr.upload.onprogress = (e) => {
+                  if (e.lengthComputable) {
+                    const p = 30 + (e.loaded / e.total) * 60;
+                    setItems((cur) => cur.map((c, i) => (i === idx ? { ...c, progress: p } : c)));
+                  }
+                };
+                xhr.onload = () =>
+                  xhr.status >= 200 && xhr.status < 300
+                    ? resolve()
+                    : reject(new Error(`S3 ${xhr.status}`));
+                xhr.onerror = () => reject(new Error("Erro de rede"));
+                xhr.ontimeout = () => reject(new Error("timeout"));
+                xhr.send(blob);
+              }),
+            { shouldRetry: isRetriableError },
+          );
           await registerFn({
             data: {
               folder_path: "/",
@@ -199,23 +302,41 @@ function UploadPage() {
               compressed,
             },
           });
+          if (it.id) await removePending(it.id).catch(() => {});
           setItems((cur) => cur.map((c, i) => (i === idx ? { ...c, status: "done", progress: 100 } : c)));
         } catch (e) {
-          setItems((cur) =>
-            cur.map((c, i) => (i === idx ? { ...c, status: "error", error: (e as Error).message } : c)),
+          const msg = (e as Error).message;
+          const cur = itemsRef.current[idx];
+          if (cur?.id) {
+            await updatePending(cur.id, {
+              lastError: msg,
+              attempts: (cur as Item & { attempts?: number }).attempts
+                ? ((cur as Item & { attempts?: number }).attempts as number) + 1
+                : 1,
+            }).catch(() => {});
+          }
+          setItems((items) =>
+            items.map((c, i) => (i === idx ? { ...c, status: "error", error: msg } : c)),
           );
         }
       }
       qc.invalidateQueries({ queryKey: ["files"] });
       qc.invalidateQueries({ queryKey: ["profile"] });
-      toast.success("Upload concluído");
+      const errored = itemsRef.current.filter((i) => i.status === "error").length;
+      if (errored === 0) toast.success("Upload concluído");
+      else
+        toast.warning(
+          `Upload concluído com ${errored} pendente(s). Tentaremos novamente automaticamente quando a rede voltar.`,
+        );
     } finally {
+      uploadingRef.current = false;
       setUploading(false);
     }
   }
 
   const readyCount = items.filter((i) => i.status === "ready").length;
   const dupCount = items.filter((i) => i.status === "duplicate").length;
+  const errorCount = items.filter((i) => i.status === "error").length;
 
   return (
     <AppShell email={profile.data?.email}>
@@ -232,6 +353,26 @@ function UploadPage() {
             <AlertTriangle className="h-4 w-4" />
             <AlertTitle>AWS não configurada</AlertTitle>
             <AlertDescription>Configure os secrets AWS antes de fazer upload.</AlertDescription>
+          </Alert>
+        )}
+
+        {!online && (
+          <Alert>
+            <AlertTriangle className="h-4 w-4" />
+            <AlertTitle>Sem conexão</AlertTitle>
+            <AlertDescription>
+              Os uploads ficam em fila e retomam automaticamente quando a rede voltar.
+            </AlertDescription>
+          </Alert>
+        )}
+
+        {errorCount > 0 && online && !uploading && (
+          <Alert>
+            <AlertTriangle className="h-4 w-4" />
+            <AlertTitle>{errorCount} envio(s) com falha</AlertTitle>
+            <AlertDescription>
+              Clique em "Tentar novamente" para reprocessar os itens pendentes.
+            </AlertDescription>
           </Alert>
         )}
 
@@ -346,9 +487,18 @@ function UploadPage() {
               <div className="flex gap-2">
                 <Button
                   onClick={startUpload}
-                  disabled={uploading || analyzing || readyCount === 0 || (aws.data && !aws.data.configured)}
+                  disabled={
+                    uploading ||
+                    analyzing ||
+                    (readyCount === 0 && errorCount === 0) ||
+                    (aws.data && !aws.data.configured)
+                  }
                 >
-                  {uploading ? "Enviando..." : `Iniciar upload (${readyCount})`}
+                  {uploading
+                    ? "Enviando..."
+                    : errorCount > 0 && readyCount === 0
+                      ? `Tentar novamente (${errorCount})`
+                      : `Iniciar upload (${readyCount + errorCount})`}
                 </Button>
               </div>
             </CardContent>
