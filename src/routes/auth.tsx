@@ -39,7 +39,7 @@ function AuthPage() {
 
   useEffect(() => {
     supabase.auth.getUser().then(({ data }) => {
-      if (data.user) navigate({ to: target, replace: true });
+      if (data.user) navigate({ to: target as any, replace: true });
     });
   }, [navigate, target]);
 
@@ -48,7 +48,7 @@ function AuthPage() {
     const { error } = await supabase.auth.signInWithPassword({ email, password });
     setBusy(false);
     if (error) return toast.error(error.message);
-    navigate({ to: target, replace: true });
+    navigate({ to: target as any, replace: true });
   }
 
   async function handleSignUp() {
@@ -69,7 +69,7 @@ function AuthPage() {
     });
     if (result.error) toast.error(String(result.error));
     if (result.redirected) return;
-    navigate({ to: target, replace: true });
+    navigate({ to: target as any, replace: true });
   }
 
   return (
