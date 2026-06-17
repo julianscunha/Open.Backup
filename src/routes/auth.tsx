@@ -10,30 +10,45 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Cloud } from "lucide-react";
 import { toast } from "sonner";
 
+type AuthSearch = { redirect?: string };
+
+function safeRedirect(value: string | undefined): string {
+  // Only allow same-origin pathnames so an attacker can't redirect off-site
+  // by crafting ?redirect=https://evil.example/.
+  if (!value || typeof value !== "string") return "/dashboard";
+  if (!value.startsWith("/") || value.startsWith("//")) return "/dashboard";
+  return value;
+}
+
 export const Route = createFileRoute("/auth")({
   ssr: false,
   head: () => ({ meta: [{ title: "Entrar — Real Backup" }] }),
+  validateSearch: (search: Record<string, unknown>): AuthSearch => ({
+    redirect: typeof search.redirect === "string" ? search.redirect : undefined,
+  }),
   component: AuthPage,
 });
 
 function AuthPage() {
   const navigate = useNavigate();
+  const search = Route.useSearch();
+  const target = safeRedirect(search.redirect);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     supabase.auth.getUser().then(({ data }) => {
-      if (data.user) navigate({ to: "/dashboard", replace: true });
+      if (data.user) navigate({ to: target, replace: true });
     });
-  }, [navigate]);
+  }, [navigate, target]);
 
   async function handleSignIn() {
     setBusy(true);
     const { error } = await supabase.auth.signInWithPassword({ email, password });
     setBusy(false);
     if (error) return toast.error(error.message);
-    navigate({ to: "/dashboard" });
+    navigate({ to: target, replace: true });
   }
 
   async function handleSignUp() {
@@ -50,11 +65,11 @@ function AuthPage() {
 
   async function handleGoogle() {
     const result = await lovable.auth.signInWithOAuth("google", {
-      redirect_uri: window.location.origin,
+      redirect_uri: window.location.origin + target,
     });
     if (result.error) toast.error(String(result.error));
     if (result.redirected) return;
-    navigate({ to: "/dashboard" });
+    navigate({ to: target, replace: true });
   }
 
   return (
