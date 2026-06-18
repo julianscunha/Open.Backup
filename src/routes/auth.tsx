@@ -22,7 +22,24 @@ function safeRedirect(value: string | undefined): string {
 
 export const Route = createFileRoute("/auth")({
   ssr: false,
-  head: () => ({ meta: [{ title: "Entrar — Real Backup" }] }),
+  head: () => ({
+    meta: [
+      { title: "Entrar — Real Backup" },
+      {
+        name: "description",
+        content:
+          "Acesse sua conta Real Backup para gerenciar fotos, vídeos e arquivos criptografados armazenados em AWS S3.",
+      },
+      { name: "robots", content: "noindex,follow" },
+      { property: "og:title", content: "Entrar — Real Backup" },
+      {
+        property: "og:description",
+        content: "Faça login para acessar seus arquivos criptografados no Real Backup.",
+      },
+      { property: "og:url", content: "https://whisper-sync-keeper.lovable.app/auth" },
+    ],
+    links: [{ rel: "canonical", href: "https://whisper-sync-keeper.lovable.app/auth" }],
+  }),
   validateSearch: (search: Record<string, unknown>): AuthSearch => ({
     redirect: typeof search.redirect === "string" ? search.redirect : undefined,
   }),

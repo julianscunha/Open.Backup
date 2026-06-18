@@ -13,7 +13,22 @@ import { formatBytes } from "@/lib/format";
 import { CATEGORY_LABEL, type Category } from "@/lib/categories";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
-  head: () => ({ meta: [{ title: "Dashboard — Real Backup" }] }),
+  head: () => ({
+    meta: [
+      { title: "Dashboard — Real Backup" },
+      {
+        name: "description",
+        content:
+          "Visão geral do seu backup criptografado: uso de armazenamento, distribuição por categoria e custo estimado em AWS S3.",
+      },
+      { name: "robots", content: "noindex,nofollow" },
+      { property: "og:title", content: "Dashboard — Real Backup" },
+      {
+        property: "og:description",
+        content: "Painel privado com uso de armazenamento e custos do seu backup.",
+      },
+    ],
+  }),
   component: Dashboard,
 });
 

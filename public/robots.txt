@@ -1,0 +1,9 @@
+User-agent: *
+Allow: /
+Disallow: /auth
+Disallow: /dashboard
+Disallow: /files
+Disallow: /settings
+Disallow: /upload
+
+Sitemap: https://whisper-sync-keeper.lovable.app/sitemap.xml

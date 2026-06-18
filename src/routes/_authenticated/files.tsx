@@ -20,7 +20,22 @@ import { CATEGORY_LABEL, type Category } from "@/lib/categories";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/_authenticated/files")({
-  head: () => ({ meta: [{ title: "Arquivos — Real Backup" }] }),
+  head: () => ({
+    meta: [
+      { title: "Arquivos — Real Backup" },
+      {
+        name: "description",
+        content:
+          "Navegue, visualize e baixe seus arquivos criptografados armazenados em AWS S3 pelo Real Backup.",
+      },
+      { name: "robots", content: "noindex,nofollow" },
+      { property: "og:title", content: "Arquivos — Real Backup" },
+      {
+        property: "og:description",
+        content: "Biblioteca privada dos seus arquivos criptografados ponta a ponta.",
+      },
+    ],
+  }),
   component: FilesPage,
 });
 

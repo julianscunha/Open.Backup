@@ -86,12 +86,28 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "apple-mobile-web-app-status-bar-style", content: "black-translucent" },
       { name: "apple-mobile-web-app-title", content: "Real Backup" },
       { name: "mobile-web-app-capable", content: "yes" },
-      { title: "Real Backup" },
-      { name: "description", content: "Backup criptografado de ponta a ponta" },
-      { property: "og:title", content: "Real Backup" },
-      { property: "og:description", content: "Backup criptografado de ponta a ponta" },
+      { title: "Real Backup — Backup criptografado para AWS S3" },
+      {
+        name: "description",
+        content:
+          "Backup pessoal de fotos, vídeos e arquivos com criptografia ponta a ponta (AES-GCM 256) e armazenamento em AWS S3 multi-região.",
+      },
+      { property: "og:title", content: "Real Backup — Backup criptografado para AWS S3" },
+      {
+        property: "og:description",
+        content:
+          "Backup pessoal com criptografia ponta a ponta e armazenamento em AWS S3 multi-região. O servidor nunca vê seus arquivos em claro.",
+      },
       { property: "og:type", content: "website" },
+      { property: "og:site_name", content: "Real Backup" },
+      { property: "og:url", content: "https://whisper-sync-keeper.lovable.app/" },
       { name: "twitter:card", content: "summary" },
+      { name: "twitter:title", content: "Real Backup — Backup criptografado para AWS S3" },
+      {
+        name: "twitter:description",
+        content:
+          "Backup pessoal com criptografia ponta a ponta e armazenamento em AWS S3 multi-região.",
+      },
     ],
     links: [
       {

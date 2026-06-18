@@ -34,7 +34,22 @@ import {
 } from "@/lib/upload-queue";
 
 export const Route = createFileRoute("/_authenticated/upload")({
-  head: () => ({ meta: [{ title: "Upload — Real Backup" }] }),
+  head: () => ({
+    meta: [
+      { title: "Upload — Real Backup" },
+      {
+        name: "description",
+        content:
+          "Envie fotos, vídeos e arquivos para o Real Backup com criptografia ponta a ponta antes do upload para AWS S3.",
+      },
+      { name: "robots", content: "noindex,nofollow" },
+      { property: "og:title", content: "Upload — Real Backup" },
+      {
+        property: "og:description",
+        content: "Envie arquivos com criptografia ponta a ponta direto do navegador.",
+      },
+    ],
+  }),
   component: UploadPage,
 });
 
