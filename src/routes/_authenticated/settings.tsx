@@ -18,7 +18,22 @@ import { deriveKey, makeVerifier, checkVerifier } from "@/lib/crypto";
 import { useEncryptionKey } from "@/components/EncryptionKeyProvider";
 
 export const Route = createFileRoute("/_authenticated/settings")({
-  head: () => ({ meta: [{ title: "Configurações — Real Backup" }] }),
+  head: () => ({
+    meta: [
+      { title: "Configurações — Real Backup" },
+      {
+        name: "description",
+        content:
+          "Gerencie sua senha de criptografia, região padrão de armazenamento, retenção e preferências do Real Backup.",
+      },
+      { name: "robots", content: "noindex,nofollow" },
+      { property: "og:title", content: "Configurações — Real Backup" },
+      {
+        property: "og:description",
+        content: "Ajuste senha de criptografia, região e retenção do seu backup.",
+      },
+    ],
+  }),
   component: SettingsPage,
 });
 

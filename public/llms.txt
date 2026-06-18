@@ -1,0 +1,13 @@
+# Real Backup
+
+> Backup pessoal de fotos, vídeos e arquivos com criptografia ponta a ponta (AES-GCM 256) e armazenamento em AWS S3 multi-região. O servidor nunca vê os arquivos em claro.
+
+Real Backup é um PWA instalável (Android/iOS) que cifra todos os arquivos no navegador antes do upload. A chave de criptografia é derivada da senha do usuário via PBKDF2 e nunca sai do dispositivo.
+
+## Pages
+
+- [Início](/): visão geral do Real Backup e ponto de entrada para login.
+
+## Optional
+
+- [Entrar](/auth): tela de login e cadastro.
