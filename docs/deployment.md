@@ -1,5 +1,11 @@
 # Deploy
 
+Três opções suportadas:
+
+1. **Lovable + GitHub** (mais simples) — abaixo.
+2. **Self-host: GitHub + Cloudflare Workers + AWS S3** — guia dedicado em [`self-host-github-aws.md`](self-host-github-aws.md).
+3. **Self-host AWS-only (Lambda + S3 + CloudFront)** — também em [`self-host-github-aws.md`](self-host-github-aws.md).
+
 ## Opção 1: Lovable + GitHub
 
 1. No editor Lovable, abra **Plus (+) → GitHub → Connect project**.

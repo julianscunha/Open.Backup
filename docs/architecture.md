@@ -87,3 +87,14 @@ Em `src/lib/s3.functions.ts`:
 - `getPricing`
 
 Todas usam `requireSupabaseAuth` (RLS aplicada como o usuário logado).
+
+## PWA, offline shell e fila de upload
+
+- **Manifest**: `public/manifest.webmanifest` (`start_url: /dashboard?source=pwa`, `display: standalone`, ícones 192/512 + maskable).
+- **Service worker**: gerado via `vite-plugin-pwa` (`generateSW`). Estratégias:
+  - `NetworkFirst` para HTML (nunca cache-first em navegações).
+  - `StaleWhileRevalidate` para `/assets/*`, manifest, ícones e fontes.
+  - Exclui `/api/*`, `/_serverFn/*` e `/~oauth` do cache.
+- **Registro guardado**: `src/lib/pwa-register.ts` só registra em produção real — bloqueia dev, iframes e hostnames do Lovable preview (`id-preview--*`, `*.lovableproject.com`, etc.).
+- **Fila de upload**: `src/lib/upload-queue.ts` persiste `Blob + metadata` em IndexedDB (`pendingUploads`). Retry com backoff exponencial (1s → 30s, até 6 tentativas), retomada automática no evento `online` e ao reabrir o app.
+- **Redirect pós-login**: `_authenticated/route.tsx` envia `?redirect=<path>` para `/auth`; `auth.tsx` valida (mesma origem, começa com `/`) e navega após login.

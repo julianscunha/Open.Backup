@@ -17,6 +17,8 @@ Backup pessoal de fotos, vídeos e arquivos com **criptografia ponta a ponta (E2
 - **Auto-unlock por dispositivo**: a chave derivada fica em IndexedDB local, então o app abre desbloqueado em visitas seguintes — sem reenviar para o servidor.
 - **Quota e retenção**: limite por usuário verificado no servidor via `HeadObject` (não confia no cliente).
 - **Visualização**: miniaturas de fotos e mini-reprodutor de vídeo direto no painel de arquivos.
+- **PWA instalável**: app installable em Android/iOS, shell offline e fila de upload resiliente que retoma sozinha quando a rede volta.
+- **Login com redirect**: deep links (`/files`, `/dashboard`, etc.) abertos pelo ícone do PWA voltam ao destino correto após login.
 
 ## Stack
 
@@ -127,7 +129,8 @@ docs/                     # documentação detalhada
 ## Deploy
 
 - **Lovable**: publique direto pelo botão *Publish*. A sincronização com GitHub é bidirecional — ver [`docs/deployment.md`](docs/deployment.md).
-- **Self-host**: o build alvo é Cloudflare Workers; qualquer host compatível com TanStack Start serve.
+- **Self-host (GitHub + Cloudflare Workers + AWS S3)**: caminho recomendado, passo a passo em [`docs/self-host-github-aws.md`](docs/self-host-github-aws.md).
+- **Self-host AWS-only (Lambda + S3 + CloudFront)**: também coberto no mesmo guia.
 
 ## Instalar no celular (PWA)
 
