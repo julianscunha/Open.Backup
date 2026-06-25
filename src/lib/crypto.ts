@@ -35,13 +35,20 @@ export async function deriveKey(password: string, saltB64: string): Promise<Cryp
   );
 }
 
-export async function encryptBlob(data: ArrayBuffer, key: CryptoKey): Promise<{ blob: Blob; ivB64: string }> {
+export async function encryptBlob(
+  data: ArrayBuffer,
+  key: CryptoKey,
+): Promise<{ blob: Blob; ivB64: string }> {
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv: iv as BufferSource }, key, data);
   return { blob: new Blob([ct]), ivB64: b64encode(iv) };
 }
 
-export async function decryptBlob(data: ArrayBuffer, ivB64: string, key: CryptoKey): Promise<ArrayBuffer> {
+export async function decryptBlob(
+  data: ArrayBuffer,
+  ivB64: string,
+  key: CryptoKey,
+): Promise<ArrayBuffer> {
   const iv = b64decode(ivB64);
   return crypto.subtle.decrypt({ name: "AES-GCM", iv: iv as BufferSource }, key, data);
 }
@@ -70,7 +77,9 @@ export async function decryptString(packed: string, key: CryptoKey): Promise<str
 
 export async function sha256Hex(data: ArrayBuffer): Promise<string> {
   const hash = await crypto.subtle.digest("SHA-256", data);
-  return Array.from(new Uint8Array(hash)).map((b) => b.toString(16).padStart(2, "0")).join("");
+  return Array.from(new Uint8Array(hash))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
 }
 
 // Compressão gzip via Web Streams (suportado em todos os browsers modernos).
@@ -88,7 +97,7 @@ export async function gzipDecompress(data: ArrayBuffer): Promise<ArrayBuffer> {
 
 // Verifier: encrypt a known string with the derived key so that on next
 // unlock we can confirm the password matches without storing it.
-const VERIFIER_TEXT = "lovable-backup-verifier-v1";
+const VERIFIER_TEXT = "real-backup-verifier-v1";
 
 export async function makeVerifier(key: CryptoKey): Promise<string> {
   return encryptString(VERIFIER_TEXT, key);

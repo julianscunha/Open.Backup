@@ -51,7 +51,7 @@ Detalhes: [`docs/architecture.md`](docs/architecture.md).
 ## Pré-requisitos
 
 - Node 20+ ou Bun 1.1+
-- Conta Supabase (ou Lovable Cloud) com as migrations aplicadas (`supabase/migrations/`)
+- Conta Supabase com as migrations aplicadas (`supabase/migrations/`)
 - Conta AWS com usuário IAM e permissões S3 — ver [`docs/aws-setup.md`](docs/aws-setup.md)
 
 ## Setup local
@@ -81,7 +81,7 @@ App em `http://localhost:3000`.
 | `AWS_BACKUP_BUCKET_PREFIX`      | server | sim         | Prefixo usado para criar buckets por região              |
 | `AWS_BACKUP_BUCKET`             | server | não         | Se definido, usa este bucket único em qualquer região    |
 | `APP_ALLOWED_ORIGINS`           | server | recomendado | Origens permitidas no CORS do S3 (separadas por vírgula) |
-| `LOVABLE_API_KEY`               | server | opcional    | Necessário só se usar Lovable AI Gateway                 |
+| `VITE_SITE_URL`                 | client | recomendado | URL pública usada em tags canonical/OG e no sitemap.xml  |
 
 `.env.example` traz todos com placeholders.
 
@@ -128,7 +128,6 @@ docs/                     # documentação detalhada
 
 ## Deploy
 
-- **Lovable**: publique direto pelo botão *Publish*. A sincronização com GitHub é bidirecional — ver [`docs/deployment.md`](docs/deployment.md).
 - **Self-host (GitHub + Cloudflare Workers + AWS S3)**: caminho recomendado, passo a passo em [`docs/self-host-github-aws.md`](docs/self-host-github-aws.md).
 - **Self-host AWS-only (Lambda + S3 + CloudFront)**: também coberto no mesmo guia.
 

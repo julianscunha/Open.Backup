@@ -1,7 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { lovable } from "@/integrations/lovable/index";
+import { SITE_URL } from "@/lib/site";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -36,9 +36,9 @@ export const Route = createFileRoute("/auth")({
         property: "og:description",
         content: "Faça login para acessar seus arquivos criptografados no Real Backup.",
       },
-      { property: "og:url", content: "https://whisper-sync-keeper.lovable.app/auth" },
+      { property: "og:url", content: `${SITE_URL}/auth` },
     ],
-    links: [{ rel: "canonical", href: "https://whisper-sync-keeper.lovable.app/auth" }],
+    links: [{ rel: "canonical", href: `${SITE_URL}/auth` }],
   }),
   validateSearch: (search: Record<string, unknown>): AuthSearch => ({
     redirect: typeof search.redirect === "string" ? search.redirect : undefined,
@@ -81,12 +81,11 @@ function AuthPage() {
   }
 
   async function handleGoogle() {
-    const result = await lovable.auth.signInWithOAuth("google", {
-      redirect_uri: window.location.origin + target,
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: { redirectTo: window.location.origin + target },
     });
-    if (result.error) toast.error(String(result.error));
-    if (result.redirected) return;
-    navigate({ to: target as any, replace: true });
+    if (error) toast.error(error.message);
   }
 
   return (

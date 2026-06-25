@@ -1,24 +1,11 @@
 # Deploy
 
-Três opções suportadas:
+Duas opções suportadas:
 
-1. **Lovable + GitHub** (mais simples) — abaixo.
-2. **Self-host: GitHub + Cloudflare Workers + AWS S3** — guia dedicado em [`self-host-github-aws.md`](self-host-github-aws.md).
-3. **Self-host AWS-only (Lambda + S3 + CloudFront)** — também em [`self-host-github-aws.md`](self-host-github-aws.md).
+1. **Self-host: GitHub + Cloudflare Workers + AWS S3** — guia dedicado em [`self-host-github-aws.md`](self-host-github-aws.md).
+2. **Self-host AWS-only (Lambda + S3 + CloudFront)** — também em [`self-host-github-aws.md`](self-host-github-aws.md).
 
-## Opção 1: Lovable + GitHub
-
-1. No editor Lovable, abra **Plus (+) → GitHub → Connect project**.
-2. Autorize o Lovable GitHub App e escolha a org de destino.
-3. Clique em **Create Repository** — o código vai para o GitHub e a sincronização passa a ser bidirecional (push GitHub ↔ alterações no Lovable).
-4. Para publicar, use o botão **Publish** no Lovable.
-
-### Variáveis em Lovable
-
-- Cliente (`VITE_*`): já injetadas pela integração Supabase do Lovable.
-- Servidor (AWS, `APP_ALLOWED_ORIGINS`, etc.): adicione via **Cloud → Secrets**.
-
-## Opção 2: Self-host (Cloudflare Workers)
+## Opção 1: Self-host (Cloudflare Workers)
 
 TanStack Start gera bundle para Workers. Passos:
 
@@ -38,7 +25,7 @@ wrangler secret put AWS_SECRET_ACCESS_KEY
 
 Variáveis client (`VITE_*`) entram no build — defina antes de `bun run build` (ex.: em GitHub Actions).
 
-## Opção 3: Outros hosts
+## Opção 2: Outros hosts
 
 Qualquer host compatível com TanStack Start (Node, Bun, Vercel, Netlify Edge) funciona, mas:
 
@@ -53,5 +40,4 @@ Qualquer host compatível com TanStack Start (Node, Bun, Vercel, Netlify Edge) f
 
 ## Domínio customizado
 
-- Lovable: **Project Settings → Domain**.
-- Self-host: configure no provedor (Cloudflare, Vercel, etc.) e adicione o domínio em `APP_ALLOWED_ORIGINS`.
+Configure no provedor (Cloudflare, Vercel, etc.) e adicione o domínio em `APP_ALLOWED_ORIGINS` e `VITE_SITE_URL`.
