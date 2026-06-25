@@ -1,7 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import type {} from "@tanstack/react-start";
-
-const BASE_URL = "https://whisper-sync-keeper.lovable.app";
+import { SITE_URL as BASE_URL } from "@/lib/site";
 
 interface SitemapEntry {
   path: string;
@@ -15,9 +14,7 @@ export const Route = createFileRoute("/sitemap.xml")({
       GET: async () => {
         // Only the public landing page is indexable. /auth and the
         // /_authenticated/* subtree are gated and excluded on purpose.
-        const entries: SitemapEntry[] = [
-          { path: "/", changefreq: "weekly", priority: "1.0" },
-        ];
+        const entries: SitemapEntry[] = [{ path: "/", changefreq: "weekly", priority: "1.0" }];
 
         const urls = entries.map((e) =>
           [

@@ -6,4 +6,4 @@ Disallow: /files
 Disallow: /settings
 Disallow: /upload
 
-Sitemap: https://whisper-sync-keeper.lovable.app/sitemap.xml
+Sitemap: /sitemap.xml

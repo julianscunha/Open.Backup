@@ -1,6 +1,6 @@
 # Self-hosting via GitHub + AWS
 
-Guia completo para hospedar o **Real Backup** usando seu próprio repositório GitHub e infraestrutura AWS, sem depender da publicação do Lovable.
+Guia completo para hospedar o **Real Backup** usando seu próprio repositório GitHub e infraestrutura AWS.
 
 Existem dois caminhos suportados. Escolha **um**:
 
@@ -17,20 +17,12 @@ Caminho A é o **recomendado** (mais simples, alinhado ao bundle nativo do TanSt
 
 1. Conta GitHub.
 2. Conta AWS com usuário IAM — siga [`aws-setup.md`](aws-setup.md) para a policy mínima.
-3. Projeto Supabase (ou Lovable Cloud) com as migrations de `supabase/migrations/` aplicadas.
+3. Projeto Supabase com as migrations de `supabase/migrations/` aplicadas.
 4. Bun 1.1+ local para testar antes de subir.
 
 ---
 
 ## Passo 1 — Subir o código para o GitHub
-
-### Se o projeto está no Lovable
-
-1. No editor Lovable, abra **Plus (+) → GitHub → Connect project**.
-2. Autorize o Lovable GitHub App e escolha a organização.
-3. Clique em **Create Repository**. A sincronização vira bidirecional.
-
-### Se você baixou o ZIP
 
 ```bash
 cd real-backup

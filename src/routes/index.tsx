@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { redirect } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
+import { SITE_URL } from "@/lib/site";
 
 export const Route = createFileRoute("/")({
   ssr: false,
@@ -18,9 +19,9 @@ export const Route = createFileRoute("/")({
         content:
           "Backup pessoal com criptografia ponta a ponta e armazenamento em AWS S3 multi-região. O servidor nunca vê seus arquivos em claro.",
       },
-      { property: "og:url", content: "https://whisper-sync-keeper.lovable.app/" },
+      { property: "og:url", content: SITE_URL },
     ],
-    links: [{ rel: "canonical", href: "https://whisper-sync-keeper.lovable.app/" }],
+    links: [{ rel: "canonical", href: SITE_URL }],
   }),
   beforeLoad: async () => {
     const { data } = await supabase.auth.getUser();
