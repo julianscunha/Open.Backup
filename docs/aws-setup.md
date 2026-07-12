@@ -1,17 +1,17 @@
-# Configuração da AWS
+# AWS Setup
 
-## 1. Criar usuário IAM
+## 1. Create IAM user
 
-Console AWS → IAM → Users → **Create user**:
+AWS Console → IAM → Users → **Create user**:
 
-- Nome: `real-backup-app` (qualquer)
-- Sem acesso ao console
-- Anexar a policy mínima abaixo
-- Gerar **Access key** → guardar `AWS_ACCESS_KEY_ID` e `AWS_SECRET_ACCESS_KEY`
+- Name: `open-backup-app` (or any name you prefer)
+- No console access
+- Attach the minimal policy below
+- Generate **Access key** → save `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`
 
-## 2. Policy mínima
+## 2. Minimal policy
 
-Substitua `BUCKET_PREFIX` pelo valor de `AWS_BACKUP_BUCKET_PREFIX` (ou use `BUCKET_NAME` explícito se for usar `AWS_BACKUP_BUCKET`).
+Replace `BUCKET_PREFIX` with your `AWS_BACKUP_BUCKET_PREFIX` value (or use explicit `BUCKET_NAME` if using `AWS_BACKUP_BUCKET`).
 
 ```json
 {
@@ -49,37 +49,37 @@ Substitua `BUCKET_PREFIX` pelo valor de `AWS_BACKUP_BUCKET_PREFIX` (ou use `BUCK
 }
 ```
 
-Se preferir um bucket único pré-existente, troque os `Resource` por esse ARN e defina `AWS_BACKUP_BUCKET` no `.env`. Nesse caso o app não precisa de `s3:CreateBucket`.
+If you prefer a single pre-existing bucket, replace the `Resource` with that bucket's ARN and set `AWS_BACKUP_BUCKET` in `.env`. In that case, the app doesn't need `s3:CreateBucket`.
 
-## 3. Regiões suportadas
+## 3. Supported regions
 
-| Region          | Onde                                    |
-| --------------- | --------------------------------------- |
-| `us-east-1`     | N. Virginia (default)                   |
-| `us-west-2`     | Oregon                                  |
-| `sa-east-1`     | São Paulo                               |
-| `eu-west-1`     | Irlanda                                 |
-| `eu-central-1`  | Frankfurt                               |
-| `ap-southeast-1`| Singapura                               |
+| Region          | Location                               |
+| --------------- | -------------------------------------- |
+| `us-east-1`     | N. Virginia (default)                  |
+| `us-west-2`     | Oregon                                 |
+| `sa-east-1`     | São Paulo, Brazil                      |
+| `eu-west-1`     | Dublin, Ireland                        |
+| `eu-central-1`  | Frankfurt, Germany                     |
+| `ap-southeast-1`| Singapore                              |
 
-O app cria um bucket por região conforme demanda (`<prefix>-<region>`).
+The app creates one bucket per region on-demand (`<prefix>-<region>`).
 
 ## 4. CORS
 
-O bucket é configurado automaticamente em `ensureBucket`. As origens vêm da variável `APP_ALLOWED_ORIGINS` (comma-separated). Se rodar localmente E em produção, inclua ambos:
+Buckets are configured automatically by `ensureBucket`. Origins come from the `APP_ALLOWED_ORIGINS` variable (comma-separated). If running locally and in production, include both:
 
 ```
-APP_ALLOWED_ORIGINS="https://app.exemplo.com,http://localhost:3000"
+APP_ALLOWED_ORIGINS="https://app.example.com,http://localhost:3000"
 ```
 
-Sem essa variável, o CORS fica fechado (intencional — segurança).
+Without this variable, CORS remains closed (intentional for security).
 
 ## 5. Lifecycle (auto-Glacier)
 
-Aplicado automaticamente em buckets criados pelo app: após **30 dias**, objetos sob `users/` migram para `GLACIER`. Para desativar, remova a regra no console S3 da região correspondente.
+Automatically applied to buckets created by the app: after **30 days**, objects under `users/` migrate to `GLACIER`. To disable, remove the rule from the S3 console for that region.
 
-## 6. Custos
+## 6. Costs
 
-- STANDARD: alto em GET/storage, ideal só nas semanas iniciais.
-- GLACIER: ~10x mais barato em storage; restore tem latência (minutos a horas) e custo.
-- Saída de dados (egress) é o maior custo recorrente — evite downloads em massa.
+- STANDARD: high for GET/storage; cost-effective only in the first few weeks.
+- GLACIER: ~10x cheaper for storage; restores have latency (minutes to hours) and cost.
+- Data egress (outbound transfer) is the largest recurring cost — avoid bulk downloads.

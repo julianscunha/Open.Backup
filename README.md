@@ -1,111 +1,111 @@
-# Real Backup
+# Open Backup
 
-Backup pessoal de fotos, vídeos e arquivos com **criptografia ponta a ponta (E2E)** e armazenamento em **Amazon S3 multi-região**. O servidor nunca enxerga seus arquivos em claro — sua senha e a chave de criptografia jamais saem do seu dispositivo.
+A secure, open-source backup solution for photos, videos, and files with **end-to-end encryption (E2E)** and **multi-region Amazon S3 storage**. The server never sees your files in plain text — your encryption password and key never leave your device.
 
 ![Stack](https://img.shields.io/badge/stack-TanStack_Start_%2B_React_19-blue)
 ![Backend](https://img.shields.io/badge/backend-Supabase-3ECF8E)
 ![Storage](https://img.shields.io/badge/storage-AWS_S3-FF9900)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
-## Funcionalidades
+## Features
 
-- **E2E**: AES-GCM 256, chave derivada via PBKDF2 (SHA-256, 200k iterações) com sal único por usuário.
-- **Upload otimizado**: compressão gzip opcional + criptografia + upload direto ao S3 via URL pré-assinada.
-- **Deduplicação**: arquivos idênticos (mesmo hash) não são re-enviados.
-- **Multi-região**: `us-east-1`, `us-west-2`, `sa-east-1`, `eu-west-1`, `eu-central-1`, `ap-southeast-1`.
-- **Auto-tiering**: regra de ciclo de vida move objetos para **GLACIER** após 30 dias (custo mínimo de longo prazo).
-- **Auto-unlock por dispositivo**: a chave derivada fica em IndexedDB local, então o app abre desbloqueado em visitas seguintes — sem reenviar para o servidor.
-- **Quota e retenção**: limite por usuário verificado no servidor via `HeadObject` (não confia no cliente).
-- **Visualização**: miniaturas de fotos e mini-reprodutor de vídeo direto no painel de arquivos.
-- **PWA instalável**: app installable em Android/iOS, shell offline e fila de upload resiliente que retoma sozinha quando a rede volta.
-- **Login com redirect**: deep links (`/files`, `/dashboard`, etc.) abertos pelo ícone do PWA voltam ao destino correto após login.
+- **E2E Encryption**: AES-GCM 256, key derived via PBKDF2 (SHA-256, 250k iterations) with per-user salt.
+- **Optimized upload**: optional gzip compression + encryption + direct S3 upload via presigned URL.
+- **Deduplication**: identical files (same hash) are not re-uploaded.
+- **Multi-region**: `us-east-1`, `us-west-2`, `sa-east-1`, `eu-west-1`, `eu-central-1`, `ap-southeast-1`.
+- **Auto-tiering**: lifecycle rule automatically moves objects to **GLACIER** after 30 days (minimum long-term cost).
+- **Device-level auto-unlock**: derived key stored in local IndexedDB, so the app opens unlocked on return visits — no re-transmission to server.
+- **Quota & retention**: per-user limits enforced server-side via `HeadObject` (doesn't trust client).
+- **Preview**: photo thumbnails and inline video player in the file dashboard.
+- **Installable PWA**: installable on Android/iOS, offline shell, and resilient upload queue that auto-resumes when network returns.
+- **Deep-link support**: deep links (`/files`, `/dashboard`, etc.) opened from the PWA icon return to the correct destination after login.
 
 ## Stack
 
 - **Frontend**: React 19 + TanStack Start v1 + Vite 7 + Tailwind v4 + shadcn/ui
-- **Backend**: TanStack `createServerFn` (sem Edge Functions) rodando em Cloudflare Workers
+- **Backend**: TanStack `createServerFn` (no Edge Functions) running on Cloudflare Workers
 - **DB/Auth**: Supabase (Postgres + RLS, Auth)
-- **Storage**: Amazon S3 (criptografado pelo cliente antes de subir)
+- **Storage**: Amazon S3 (encrypted by client before upload)
 
-## Arquitetura (alto nível)
+## Architecture (High-Level)
 
 ```text
-┌────────────┐   bytes claros nunca saem    ┌──────────────────┐
-│  Navegador │ ─── gzip ─► AES-GCM ────────►│  S3 (presigned)  │
-│  (chave em │                              └──────────────────┘
-│  IndexedDB)│        metadata cifrada
-│            │ ───────────────────────────► ┌──────────────────┐
-│            │ ◄─── presigned URL ───────── │ TanStack server  │
-└────────────┘                              │   functions      │
-                                            │  (Workers + RLS) │
-                                            └────────┬─────────┘
-                                                     │
-                                              ┌──────▼──────┐
-                                              │  Supabase   │
-                                              │ (Postgres)  │
-                                              └─────────────┘
+┌────────────┐   plaintext never sent    ┌──────────────────┐
+│  Browser   │ ─── gzip ─► AES-GCM ─────►│  S3 (presigned)  │
+│  (key in   │                           └──────────────────┘
+│  IndexedDB)│        encrypted metadata
+│            │ ──────────────────────────► ┌──────────────────┐
+│            │ ◄─── presigned URL ─────── │ TanStack server  │
+└────────────┘                            │   functions      │
+                                          │  (Workers + RLS) │
+                                          └────────┬─────────┘
+                                                   │
+                                            ┌──────▼──────┐
+                                            │  Supabase   │
+                                            │ (Postgres)  │
+                                            └─────────────┘
 ```
 
-Detalhes: [`docs/architecture.md`](docs/architecture.md).
+Details: [`docs/architecture.md`](docs/architecture.md).
 
-## Pré-requisitos
+## Prerequisites
 
-- Node 20+ ou Bun 1.1+
-- Conta Supabase com as migrations aplicadas (`supabase/migrations/`)
-- Conta AWS com usuário IAM e permissões S3 — ver [`docs/aws-setup.md`](docs/aws-setup.md)
+- Node 20+ or Bun 1.1+
+- Supabase project (migrations can be applied manually via dashboard)
+- AWS account with IAM user and S3 permissions — see [`docs/aws-setup.md`](docs/aws-setup.md)
 
-## Setup local
+## Local Setup
 
 ```bash
-git clone <seu-fork>
-cd real-backup
+git clone https://github.com/yourusername/open.backup.git
+cd open.backup
 bun install
-cp .env.example .env   # preencher os valores
+cp .env.example .env   # fill in your values
 bun dev
 ```
 
-App em `http://localhost:3000`.
+App will run at `http://localhost:3000`.
 
-## Variáveis de ambiente
+## Environment Variables
 
-| Nome                            | Escopo | Obrigatório | Descrição                                                |
-| ------------------------------- | ------ | ----------- | -------------------------------------------------------- |
-| `VITE_SUPABASE_URL`             | client | sim         | URL do projeto Supabase                                  |
-| `VITE_SUPABASE_PUBLISHABLE_KEY` | client | sim         | Chave pública (anon) do Supabase                         |
-| `VITE_SUPABASE_PROJECT_ID`      | client | sim         | ID do projeto Supabase                                   |
-| `SUPABASE_URL`                  | server | sim         | Espelho server-side da URL                               |
-| `SUPABASE_PUBLISHABLE_KEY`      | server | sim         | Espelho server-side da anon key                          |
-| `SUPABASE_SERVICE_ROLE_KEY`     | server | sim         | Service role — **NUNCA expor ao cliente**                |
-| `AWS_ACCESS_KEY_ID`             | server | sim         | Credencial IAM com permissão S3                          |
-| `AWS_SECRET_ACCESS_KEY`         | server | sim         | Credencial IAM                                           |
-| `AWS_BACKUP_BUCKET_PREFIX`      | server | sim         | Prefixo usado para criar buckets por região              |
-| `AWS_BACKUP_BUCKET`             | server | não         | Se definido, usa este bucket único em qualquer região    |
-| `APP_ALLOWED_ORIGINS`           | server | recomendado | Origens permitidas no CORS do S3 (separadas por vírgula) |
-| `VITE_SITE_URL`                 | client | recomendado | URL pública usada em tags canonical/OG e no sitemap.xml  |
+| Variable                        | Scope  | Required | Description                                                 |
+| ------------------------------- | ------ | -------- | ----------------------------------------------------------- |
+| `VITE_SUPABASE_URL`             | client | yes      | Your Supabase project URL                                   |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | client | yes      | Supabase public (anon) key                                  |
+| `VITE_SUPABASE_PROJECT_ID`      | client | yes      | Supabase project ID                                         |
+| `SUPABASE_URL`                  | server | yes      | Server-side mirror of the URL                               |
+| `SUPABASE_PUBLISHABLE_KEY`      | server | yes      | Server-side mirror of the anon key                          |
+| `SUPABASE_SERVICE_ROLE_KEY`     | server | yes      | Service role key — **NEVER expose to client**               |
+| `AWS_ACCESS_KEY_ID`             | server | yes      | IAM credential with S3 permission                           |
+| `AWS_SECRET_ACCESS_KEY`         | server | yes      | IAM credential                                              |
+| `AWS_BACKUP_BUCKET_PREFIX`      | server | yes      | Prefix for creating per-region buckets                      |
+| `AWS_BACKUP_BUCKET`             | server | optional | If set, uses this single bucket across all regions          |
+| `APP_ALLOWED_ORIGINS`           | server | recommended | Allowed origins for S3 CORS (comma-separated)              |
+| `VITE_SITE_URL`                 | client | recommended | Public URL for canonical tags, OpenGraph, and sitemap.xml  |
 
-`.env.example` traz todos com placeholders.
+`.env.example` contains all of these with placeholders.
 
 ## Scripts
 
-| Comando      | O que faz                              |
-| ------------ | -------------------------------------- |
-| `bun dev`    | dev server (Vite + TanStack Start)     |
-| `bun build`  | build de produção (Workers + client)   |
-| `bun start`  | sobe o build localmente                |
-| `bun lint`   | ESLint                                 |
+| Command      | What it does                               |
+| ------------ | ------------------------------------------ |
+| `bun dev`    | dev server (Vite + TanStack Start)         |
+| `bun build`  | production build (Workers + client)        |
+| `bun start`  | run the production build locally           |
+| `bun lint`   | ESLint                                     |
 
-## Modelo de segurança (resumo)
+## Security Model (Summary)
 
-- Servidor armazena apenas `encryption_salt` (público) e `encryption_verifier` (cipher de teste). Nunca a senha ou a chave.
-- AES-GCM 256 com IV aleatório por arquivo; nomes de arquivo também cifrados.
-- URLs pré-assinadas têm `ContentLength` fixo — cliente não pode falsificar tamanho para burlar quota.
-- CORS do bucket restrito por `APP_ALLOWED_ORIGINS` (sem `*`).
-- RLS em todas as tabelas, escopada a `auth.uid()`.
-- Auto-unlock guarda a chave **só no dispositivo** (IndexedDB), nunca no servidor.
+- Server stores only `encryption_salt` (public) and `encryption_verifier` (test ciphertext). Never the password or key.
+- AES-GCM 256 with random IV per file; file names are also encrypted.
+- Presigned URLs have a fixed `ContentLength` — client cannot forge size to bypass quota.
+- S3 bucket CORS is restricted to `APP_ALLOWED_ORIGINS` (no wildcard `*`).
+- Row-level security (RLS) on all tables, scoped to `auth.uid()`.
+- Auto-unlock stores the key **only on the device** (IndexedDB), never on the server.
 
-Detalhes e modelo de ameaças: [`docs/security.md`](docs/security.md) e [`SECURITY.md`](SECURITY.md).
+Detailed security model and threat analysis: [`docs/security.md`](docs/security.md) and [`SECURITY.md`](SECURITY.md).
 
-## Estrutura do projeto
+## Project Structure
 
 ```text
 src/
@@ -113,32 +113,31 @@ src/
 │   ├── __root.tsx
 │   ├── index.tsx
 │   ├── auth.tsx
-│   └── _authenticated/   # subtree protegida por gate
-├── components/           # UI (shadcn/ui)
+│   └── _authenticated/   # protected subtree
+├── components/           # UI components (shadcn/ui)
 ├── lib/
-│   ├── crypto.ts         # PBKDF2 + AES-GCM
-│   ├── deviceKeyStore.ts # IndexedDB para auto-unlock
-│   ├── aws.server.ts     # SDK S3 (server-only)
-│   └── s3.functions.ts   # createServerFn (presign, register, etc.)
-├── integrations/supabase # clientes auto-gerados
-└── styles.css            # design tokens (Tailwind v4)
-supabase/migrations/      # schema versionado
-docs/                     # documentação detalhada
+│   ├── crypto.ts         # PBKDF2 + AES-GCM helpers
+│   ├── deviceKeyStore.ts # IndexedDB for device-level auto-unlock
+│   ├── aws.server.ts     # S3 SDK (server-only)
+│   └── s3.functions.ts   # createServerFn handlers (presign, register, etc.)
+├── integrations/supabase # Auto-generated Supabase clients
+└── styles.css            # Design tokens (Tailwind v4)
+docs/                     # Detailed documentation
 ```
 
-## Deploy
+## Deployment
 
-- **Self-host (GitHub + Cloudflare Workers + AWS S3)**: caminho recomendado, passo a passo em [`docs/self-host-github-aws.md`](docs/self-host-github-aws.md).
-- **Self-host AWS-only (Lambda + S3 + CloudFront)**: também coberto no mesmo guia.
+- **Self-hosted (GitHub + Cloudflare Workers + AWS S3)**: recommended path, step-by-step guide in [`docs/self-host-github-aws.md`](docs/self-host-github-aws.md).
+- **AWS-only (Lambda + S3 + CloudFront)**: also covered in the same guide.
 
-## Instalar no celular (PWA)
+## Install on Mobile (PWA)
 
-O Real Backup é instalável em Android e iOS sem precisar de Play Store — basta abrir no navegador e usar **"Instalar app"** (Chrome/Edge) ou **"Adicionar à Tela de Início"** (Safari iOS). Passo a passo em [`docs/install-android.md`](docs/install-android.md).
+Open Backup is installable on Android and iOS without the Play Store — just open the URL in your browser and use **"Install app"** (Chrome/Edge) or **"Add to Home Screen"** (Safari iOS). See [`docs/install-android.md`](docs/install-android.md) for detailed steps.
 
-## Contribuição
+## Contributing
 
-Veja [`CONTRIBUTING.md`](CONTRIBUTING.md).
+See [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
-## Licença
+## License
 
 [MIT](LICENSE).

@@ -1,37 +1,37 @@
-# Contribuindo com o Real Backup
+# Contributing to Open Backup
 
-Obrigado pelo interesse! Este projeto aceita issues e pull requests.
+Thanks for your interest! This project welcomes issues and pull requests.
 
-## Fluxo
+## Workflow
 
-1. Abra uma issue descrevendo o bug ou a feature antes de codar mudanças grandes.
-2. Crie um branch a partir de `main`: `feat/nome-curto` ou `fix/nome-curto`.
-3. Rode `bun install` e `bun dev` localmente.
-4. Garanta que `bun lint` passa.
-5. Abra o PR com descrição clara, screenshots/GIFs se for UI, e referência à issue.
+1. Open an issue describing the bug or feature before making large changes.
+2. Create a branch from `main`: `feat/short-name` or `fix/short-name`.
+3. Run `bun install` and `bun dev` locally.
+4. Ensure `bun lint` passes.
+5. Open the PR with clear description, screenshots/GIFs if UI-related, and reference the issue.
 
-## Convenções de commit
+## Commit conventions
 
 Use [Conventional Commits](https://www.conventionalcommits.org/):
 
-- `feat: …` — nova funcionalidade
-- `fix: …` — correção de bug
-- `docs: …` — só documentação
+- `feat: …` — new feature
+- `fix: …` — bug fix
+- `docs: …` — documentation only
 - `refactor: …`, `chore: …`, `test: …`, `perf: …`
 
-## Migrations do banco
+## Database migrations
 
-- **Nunca** edite arquivos existentes em `supabase/migrations/`.
-- Crie um novo arquivo com timestamp (`YYYYMMDDHHMMSS_descricao.sql`).
-- Para tabelas em `public`: inclua `GRANT` e `ENABLE ROW LEVEL SECURITY` + políticas na mesma migration.
+- **Never** edit existing files in `supabase/migrations/`.
+- Create a new file with timestamp (`YYYYMMDDHHMMSS_description.sql`).
+- For tables in `public` schema: include `GRANT` and `ENABLE ROW LEVEL SECURITY` + policies in the same migration file.
 
-## Estilo de código
+## Code style
 
-- TypeScript estrito — sem `any` desnecessário.
-- Componentes pequenos e focados.
-- Use tokens semânticos do `src/styles.css` (não hardcode cores).
-- Server logic em `createServerFn` (não use Edge Functions para lógica interna).
+- Strict TypeScript — no unnecessary `any`.
+- Small, focused components.
+- Use semantic design tokens from `src/styles.css` (don't hardcode colors).
+- Server logic belongs in `createServerFn` (don't use Edge Functions for internal logic).
 
-## Segurança
+## Security
 
-Encontrou uma falha? **Não abra issue pública**. Siga [`SECURITY.md`](SECURITY.md).
+Found a vulnerability? **Do not open a public issue**. Follow [`SECURITY.md`](SECURITY.md).

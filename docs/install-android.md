@@ -1,58 +1,58 @@
-# Instalar o Real Backup no celular
+# Install Open Backup on Mobile
 
-O Real Backup é um PWA (Progressive Web App) instalável. Não precisa de Play Store nem App Store — basta abrir o site no navegador do celular.
+Open Backup is an installable PWA (Progressive Web App). No Play Store or App Store needed — just open the URL in your mobile browser.
 
 ## Android (Chrome, Edge, Brave, Samsung Internet)
 
-1. Abra o app publicado no navegador (ex.: `https://seu-dominio.com`).
-2. Faça login normalmente.
-3. Toque no menu ⋮ (três pontos) no canto superior direito.
-4. Toque em **"Instalar app"** ou **"Adicionar à tela inicial"**.
-5. Confirme. O ícone do Real Backup aparece como qualquer outro aplicativo.
+1. Open the published app in your browser (e.g., `https://your-domain.com`).
+2. Log in normally.
+3. Tap the menu ⋮ (three dots) in the top-right corner.
+4. Tap **"Install app"** or **"Add to home screen"**.
+5. Confirm. Open Backup's icon now appears like any other app.
 
-Em alguns dispositivos o Chrome mostra um banner automático "Adicionar Real Backup à tela inicial" — basta tocar em **Instalar**.
+Some devices show Chrome's automatic banner "Add Open Backup to your home screen" — just tap **Install**.
 
-Ao abrir pelo ícone, o app roda em tela cheia (sem barra de endereço), idêntico a um aplicativo nativo.
+When opened from the icon, the app runs full-screen (no address bar), identical to a native app.
 
 ## iOS (iPhone / iPad — Safari)
 
-O iOS **não** mostra prompt automático. É preciso adicionar manualmente:
+iOS **doesn't** show an automatic prompt. You must add it manually:
 
-1. Abra o app no **Safari** (Chrome no iOS não permite instalar PWAs).
-2. Toque no botão **Compartilhar** (quadrado com seta para cima).
-3. Role para baixo e toque em **"Adicionar à Tela de Início"**.
-4. Confirme o nome ("Real Backup") e toque em **Adicionar**.
+1. Open the app in **Safari** (Chrome on iOS doesn't allow PWA installation).
+2. Tap the **Share** button (square with upward arrow).
+3. Scroll down and tap **"Add to Home Screen"**.
+4. Confirm the name ("Open Backup") and tap **Add**.
 
-## Desinstalar
+## Uninstall
 
-- **Android**: pressione o ícone → **Desinstalar**.
-- **iOS**: pressione o ícone → **Remover app** → **Apagar app**.
+- **Android**: press the icon → **Uninstall**.
+- **iOS**: press the icon → **Remove App** → **Delete App**.
 
-## Atualizações
+## Updates
 
-Atualizações de UI chegam automaticamente na próxima abertura — o app recarrega o HTML do servidor. Mudanças em `start_url`, `scope` ou `id` do manifest exigem reinstalar.
+UI updates arrive automatically on next open — the app reloads HTML from the server. Changes to `start_url`, `scope`, or `id` in the manifest require reinstalling.
 
-## Limitações conhecidas
+## Known limitations
 
-- **Modo offline parcial**: o app shell (telas, listas já carregadas) abre mesmo sem rede graças ao service worker. Uploads/downloads de arquivos ainda exigem conexão — eles ficam em fila e retomam automaticamente quando a rede voltar.
-- **Sem biometria nativa**: o desbloqueio rápido usa `IndexedDB` deste dispositivo (auto-unlock). A chave nunca sai do navegador.
-- **Uploads grandes**: arquivos acima de ~1 GiB podem encostar no limite de memória do WebView Android em aparelhos antigos. Comportamento igual ao Chrome desktop/mobile.
-- **Sem push notifications**: não implementado neste caminho.
+- **Partial offline mode**: the app shell (screens and lists already loaded) opens without network thanks to the service worker. File uploads/downloads still require a connection — they queue and auto-resume when network returns.
+- **No native biometrics**: device-level unlock uses this device's `IndexedDB` (auto-unlock). The key never leaves the browser.
+- **Large uploads**: files above ~1 GiB may hit WebView memory limits on older Android devices. Behavior is the same as Chrome desktop/mobile.
+- **No push notifications**: not implemented yet.
 
-## Checklist de validação em Android real
+## Validation checklist for Android
 
-Roteiro para você validar a instalação depois de publicar:
+Steps to validate your installation after publishing:
 
-1. **Antes de tudo**: o service worker só registra em produção publicada (`bun build` + deploy) — em dev (`bun dev`) ele é intencionalmente bloqueado. Teste sempre no domínio publicado.
-2. **Lighthouse PWA**: Chrome desktop → DevTools → Lighthouse → "Progressive Web App" → "Analyze page load". O score deve indicar "Installable" sem erros de manifest ou ícone.
-3. **Instalação**: no celular, abra a URL publicada, instale pelo menu ⋮ → "Instalar app". O ícone do Real Backup aparece na gaveta de apps.
-4. **Abrir pelo ícone — fluxo logado**: estando logado, abra pelo ícone. Deve cair direto em `/dashboard` em tela cheia, sem barra de endereço.
-5. **Abrir pelo ícone — sessão expirada**: se a sessão expirou, deve cair em `/auth?redirect=/dashboard` e, após login, voltar para `/dashboard`.
-6. **Deep link**: abra `https://seu-dominio.com/files` no Chrome com o app já instalado. O Android pergunta se quer abrir no app; ao abrir, vai direto para `/files` (ou pede login e depois redireciona pra `/files`).
-7. **Offline shell**: com o app aberto, ative o modo avião e navegue entre telas já visitadas. Devem carregar a partir do cache. Tentar upload deve mostrar o alerta "Sem conexão".
-8. **Upload com queda de rede**: comece um upload com Wi-Fi, desligue a rede no meio, religue. O upload deve retomar sozinho. Itens em erro mostram botão "Tentar novamente".
-9. **App killed em background**: comece um upload, force-close o app (Configurações → Apps → Real Backup → Forçar parada), reabra. Os itens que estavam na fila aparecem como "pendentes" após desbloquear a chave de criptografia.
+1. **First**: service worker only registers in published production (`bun build` + deploy) — it's intentionally blocked in dev (`bun dev`). Always test on the published domain.
+2. **Lighthouse PWA**: Chrome desktop → DevTools → Lighthouse → "Progressive Web App" → "Analyze page load". Score should show "Installable" with no manifest or icon errors.
+3. **Installation**: on mobile, open the published URL and install via ⋮ → "Install app". Open Backup's icon appears in your app drawer.
+4. **Open from icon — logged-in flow**: while logged in, tap the icon. Should go directly to `/dashboard` full-screen with no address bar.
+5. **Open from icon — expired session**: if session expires, should go to `/auth?redirect=/dashboard` and after login, return to `/dashboard`.
+6. **Deep link**: open `https://your-domain.com/files` on Chrome with the app already installed. Android asks if you want to open in the app; tapping it takes you directly to `/files` (or prompts login, then redirects to `/files`).
+7. **Offline shell**: with the app open, enable airplane mode and navigate between previously-visited screens. They should load from cache. Trying to upload should show a "No connection" alert.
+8. **Upload during network drop**: start an upload over Wi-Fi, disconnect network mid-upload, reconnect. The upload should auto-resume. Failed items show a "Retry" button.
+9. **App killed in background**: start an upload, force-close the app (Settings → Apps → Open Backup → Force Stop), reopen. Queued items appear as "pending" after you unlock the encryption key.
 
-## E quanto à Play Store?
+## What about the Play Store?
 
-Publicar na Play Store exige um wrapper (TWA via Bubblewrap/PWABuilder + Digital Asset Links + conta Google Play Console US$ 25) ou um app híbrido com Capacitor. Não é o caminho atual — abra uma issue se houver interesse.
+Publishing to the Play Store requires a wrapper (TWA via Bubblewrap/PWABuilder + Digital Asset Links + $25 Google Play Console account) or a hybrid app with Capacitor. That's not the current path — open an issue if you're interested.

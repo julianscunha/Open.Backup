@@ -1,6 +1,7 @@
 {
-  "name": "tanstack_start_ts",
-  "private": true,
+  "name": "open.backup",
+  "private": false,
+  "description": "End-to-end encrypted backup to AWS S3 with automatic multi-region distribution and client-side encryption",
   "sideEffects": false,
   "type": "module",
   "scripts": {

@@ -1,21 +1,21 @@
-# Deploy
+# Deployment
 
-Duas opções suportadas:
+Two deployment paths are supported:
 
-1. **Self-host: GitHub + Cloudflare Workers + AWS S3** — guia dedicado em [`self-host-github-aws.md`](self-host-github-aws.md).
-2. **Self-host AWS-only (Lambda + S3 + CloudFront)** — também em [`self-host-github-aws.md`](self-host-github-aws.md).
+1. **Self-hosted: GitHub + Cloudflare Workers + AWS S3** — detailed guide in [`self-host-github-aws.md`](self-host-github-aws.md).
+2. **AWS-only (Lambda + S3 + CloudFront)** — also covered in [`self-host-github-aws.md`](self-host-github-aws.md).
 
-## Opção 1: Self-host (Cloudflare Workers)
+## Option 1: Self-hosted (Cloudflare Workers)
 
-TanStack Start gera bundle para Workers. Passos:
+TanStack Start generates a bundle for Workers. Steps:
 
 ```bash
 bun install
 bun run build
-# Saída: .output/  (Workers + assets estáticos)
+# Output: .output/  (Workers + static assets)
 ```
 
-Suba com Wrangler (config próprio ou template oficial TanStack Start). Defina **todas** as variáveis do `.env.example` como **secrets do Worker** (não como `vars` em texto puro):
+Deploy with Wrangler (use your own config or the official TanStack Start template). Set **all** variables from `.env.example` as **Worker secrets** (not plain-text `vars`):
 
 ```bash
 wrangler secret put SUPABASE_SERVICE_ROLE_KEY
@@ -23,21 +23,21 @@ wrangler secret put AWS_SECRET_ACCESS_KEY
 # ...
 ```
 
-Variáveis client (`VITE_*`) entram no build — defina antes de `bun run build` (ex.: em GitHub Actions).
+Client variables (`VITE_*`) are embedded in the build — set them before `bun run build` (e.g., in GitHub Actions).
 
-## Opção 2: Outros hosts
+## Option 2: Other hosts
 
-Qualquer host compatível com TanStack Start (Node, Bun, Vercel, Netlify Edge) funciona, mas:
+Any TanStack Start-compatible host (Node, Bun, Vercel, Netlify Edge) works, but:
 
-- O bundle alvo é o runtime de Workers (com `nodejs_compat`). Pacotes Node-only podem quebrar em outros runtimes.
-- Garanta que **service role** e credenciais AWS fiquem só no runtime do servidor — nunca em `VITE_*`.
+- The target bundle is the Workers runtime (with `nodejs_compat`). Node-only packages may break on other runtimes.
+- Ensure **service role** and AWS credentials stay only in server runtime — never in `VITE_*`.
 
-## Pós-deploy
+## Post-deployment
 
-1. Configure `APP_ALLOWED_ORIGINS` com o domínio publicado **antes** do primeiro upload — buckets criados antes ficam com CORS fechado para o novo domínio (corrigir manualmente no console S3).
-2. Aplique as migrations Supabase (`supabase/migrations/`) no projeto de produção.
-3. Crie o primeiro usuário e defina a senha de criptografia.
+1. Set `APP_ALLOWED_ORIGINS` with your published domain **before** the first upload — buckets created before will have CORS closed to the new domain (fix manually in the S3 console).
+2. Apply Supabase migrations to your production project (if applicable).
+3. Create your first user and set the encryption password.
 
-## Domínio customizado
+## Custom domain
 
-Configure no provedor (Cloudflare, Vercel, etc.) e adicione o domínio em `APP_ALLOWED_ORIGINS` e `VITE_SITE_URL`.
+Configure at your provider (Cloudflare, Vercel, etc.) and add the domain to `APP_ALLOWED_ORIGINS` and `VITE_SITE_URL`.
